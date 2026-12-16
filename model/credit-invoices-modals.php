@@ -5,14 +5,14 @@
  <div class="col"><label for="ciPaymentDate" class="form-label">Payment Date *</label><input type="date" class="form-control" id="ciPaymentDate" required></div>
  <div class="col"><label for="ciPaymentEmployee" class="form-label">Received By *</label><select class="form-select" id="ciPaymentEmployee" required></select></div>
  <div class="col"><label for="ciPaymentMethod" class="form-label">Payment Mode *</label><select class="form-select" id="ciPaymentMethod" required></select></div>
- <div class="col"><label for="ciPaymentAmount" class="form-label">Amount *</label><input class="form-control" inputmode="decimal" id="ciPaymentAmount" required></div>
+ <div class="col"><label for="ciPaymentAmount" class="form-label">Amount *</label><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" placeholder="0" class="form-control" id="ciPaymentAmount" required></div>
  <div class="col-12"><label for="ciPaymentReference" class="form-label">Transaction Reference</label><input class="form-control" id="ciPaymentReference" maxlength="100"></div>
  </div><div id="ciPaymentBalance" class="mt-3 fw-semibold"></div></div>
  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-success">Save Payment</button></div></form></div></div>
 <div class="modal fade" id="ciAllocationModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable"><form id="ciAllocationForm" class="modal-content">
  <div class="modal-header"><h5 class="modal-title">Allocate Existing Customer Receipt</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
  <div class="modal-body"><label for="ciExistingReceipt" class="form-label">Unallocated Receipt *</label><select class="form-select" id="ciExistingReceipt" required></select>
- <label for="ciAllocateAmount" class="form-label mt-3">Allocation Amount *</label><input class="form-control" id="ciAllocateAmount" inputmode="decimal" required>
+ <label for="ciAllocateAmount" class="form-label mt-3">Allocation Amount *</label><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" placeholder="0" class="form-control" id="ciAllocateAmount" required>
  </div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" type="submit">Allocate</button></div></form></div></div>
 <div class="modal fade" id="ciEditModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable"><form id="ciEditForm" class="modal-content">
  <div class="modal-header"><h5 class="modal-title">Edit Invoice Details</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>

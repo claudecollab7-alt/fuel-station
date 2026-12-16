@@ -51,14 +51,14 @@ $headScripts=[
    <div class="mb-3"><h2 class="fs-6 fw-semibold mb-3">Previous Winners</h2>
     <label class="d-inline-flex align-items-center gap-2 mb-3"><input type="checkbox" class="form-check-input" id="ldPrevious"><i data-lucide="shield-check" class="text-primary"></i> Including Previous Winners</label>
     <div class="row align-items-center g-2 mb-2"><div class="col-12 col-md-6"><label class="d-flex align-items-center gap-2" for="ldVisitsRule"><input id="ldVisitsRule" name="ldRule" type="radio" class="form-check-input" value="VISITS"><i data-lucide="arrow-left-right" class="text-primary"></i> Number of visits more than</label></div>
-     <div class="col-12 col-md-4"><input id="ldMinVisits" class="form-control" inputmode="numeric" pattern="[0-9]+" placeholder="Number of visits" disabled></div></div>
+     <div class="col-12 col-md-4"><input type="text" inputmode="numeric" data-validation="number" data-decimal-places="0" min="0" id="ldMinVisits" class="form-control" placeholder="Number of visits" disabled></div></div>
     <div class="row align-items-center g-2 mb-3"><div class="col-12 col-md-6"><label class="d-flex align-items-center gap-2" for="ldPurchaseRule"><input id="ldPurchaseRule" name="ldRule" type="radio" class="form-check-input" value="PURCHASE"><i data-lucide="hand-coins" class="text-primary"></i> Purchase value between</label></div>
-     <div class="col-6 col-md-2"><input id="ldPurchaseMin" class="form-control" inputmode="decimal" placeholder="From ₹" disabled></div>
-     <div class="col-6 col-md-2"><input id="ldPurchaseMax" class="form-control" inputmode="decimal" placeholder="To ₹" disabled></div></div>
+     <div class="col-6 col-md-2"><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" id="ldPurchaseMin" class="form-control" placeholder="From ₹" disabled></div>
+     <div class="col-6 col-md-2"><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" id="ldPurchaseMax" class="form-control" placeholder="To ₹" disabled></div></div>
     <div class="row align-items-center g-2"><div class="col-12 col-md-6"><label class="d-flex align-items-center gap-2" for="ldAllRule"><input id="ldAllRule" name="ldRule" type="radio" class="form-check-input" value="ALL" checked><i data-lucide="users-round" class="text-primary"></i> All active loyalty customers</label></div></div>
    </div>
    <div class="row g-3 align-items-end">
-    <div class="col-12 col-md-6"><label for="ldPrizeCount" class="form-label fw-semibold">Number of prizes to be given <span class="text-danger">*</span></label><input id="ldPrizeCount" class="form-control" inputmode="numeric" pattern="[1-9][0-9]*" value="1" required></div>
+    <div class="col-12 col-md-6"><label for="ldPrizeCount" class="form-label fw-semibold">Number of prizes to be given <span class="text-danger">*</span></label><input type="text" inputmode="numeric" data-validation="number" data-decimal-places="0" min="1" placeholder="0" id="ldPrizeCount" class="form-control" value="1" required></div>
     <div class="col-12 col-md-6 text-md-end"><div class="small text-muted">Eligible customers: <strong id="ldEligible">—</strong></div><button class="btn btn-success mt-2" type="submit" id="ldDraw" disabled><i data-lucide="dice-5"></i> DRAW NOW</button></div>
    </div>
    <div id="ldPreviewMessage" class="text-muted small mt-2" aria-live="polite"></div>
@@ -94,8 +94,8 @@ function toast(message){if(window.showToast)showToast(message,{type:'success',du
 function collect(){const rule=document.querySelector('[name="ldRule"]:checked')?.value||'ALL';return {
  from:E('ldFrom').value,to:E('ldTo').value,vehicle_types:Array.from(document.querySelectorAll('.ld-vehicle:checked'),x=>x.value),
  include_previous:E('ldPrevious').checked,rule_type:rule,
- min_visits:rule==='VISITS'?E('ldMinVisits').value:null,
- min_purchase:rule==='PURCHASE'?E('ldPurchaseMin').value:null,
+ min_visits:rule==='VISITS'?(E('ldMinVisits').value.trim()||'0'):null,
+ min_purchase:rule==='PURCHASE'?(E('ldPurchaseMin').value.trim()||'0'):null,
  max_purchase:rule==='PURCHASE'?E('ldPurchaseMax').value:null
 };}
 function isValid(f){if(!f.from||!f.to||f.from>f.to)return false;

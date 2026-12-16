@@ -87,8 +87,8 @@ $pageTitle='Margin/Benefit Setup';
      const name=document.createElement('td');name.className='fw-semibold';name.textContent=String(fuel.name);
      const amountCell=document.createElement('td');
      const input=document.createElement('input');input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min='0';input.max='999999.9999';
-     input.step='0.0001';input.required=true;input.inputMode='decimal';input.className='form-control fmb-margin';
-     input.value=String(fuel.margin_amount??'0.0000');input.setAttribute('aria-label','Margin amount for '+fuel.name);
+     input.step='0.0001';input.placeholder='0';input.inputMode='decimal';input.className='form-control fmb-margin';
+     input.value=Number(fuel.margin_amount)?String(fuel.margin_amount):'';input.setAttribute('aria-label','Margin amount for '+fuel.name);
      amountCell.append(input);tr.append(serial,name,amountCell);rows.append(tr);
    });
    alertText('fmbInfo',state.actions.includes(1)&&!canUpdate()
@@ -117,10 +117,10 @@ $pageTitle='Margin/Benefit Setup';
    const rows=[...el('fmbRows').querySelectorAll('tr[data-id]')];
    for(const row of rows){
      const input=row.querySelector('.fmb-margin');
-     if(!input.checkValidity()){input.reportValidity();return;}
+     if(!window.Validation.checkNumbers(input))return;
    }
    const margins=rows.map(row=>({fuel_type_id:Number(row.dataset.id),
-     margin_amount:row.querySelector('.fmb-margin').value.trim()}));
+     margin_amount:row.querySelector('.fmb-margin').value.trim()||'0'}));
    state.busy=true;controls();alertText('fmbError','');
    try{
      const result=await window.App.api('api/margin-benefit-setup.php',{

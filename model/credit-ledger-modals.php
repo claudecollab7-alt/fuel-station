@@ -32,7 +32,7 @@ declare(strict_types=1);
             </div>
             <div class="col">
               <label class="form-label" for="clPayAmount">Amount *</label>
-              <input type="text" inputmode="decimal" class="form-control" id="clPayAmount" placeholder="0.00" pattern="[0-9]+(\.[0-9]{1,2})?" required>
+              <input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" class="form-control" id="clPayAmount" placeholder="0.00" required>
             </div>
             <div class="col-12" id="clDenomWrap" hidden><details><summary class="fw-semibold">Currency denominations (optional)</summary><div id="clDenomGrid" class="d-flex flex-wrap gap-2 py-2"></div><div class="small" id="clDenomTotal"></div></details></div><div class="col">
               <label class="form-label" for="clPayReference">Ref No</label>
@@ -67,7 +67,7 @@ declare(strict_types=1);
   <div class="modal-header"><h5 class="modal-title" id="clOpeningTitle">Update Opening Balance</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
   <div class="modal-body">
     <div class="mb-3"><label class="form-label" for="clOpenDate">Select Date *</label><input class="form-control" id="clOpenDate" type="date" required></div>
-    <div class="mb-3"><label class="form-label" for="clOpenAmount">Opening Balance *</label><input class="form-control" id="clOpenAmount" type="text" inputmode="decimal" maxlength="20" pattern="[0-9]+(\.[0-9]{1,2})?" required></div>
+    <div class="mb-3"><label class="form-label" for="clOpenAmount">Opening Balance</label><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" placeholder="0" class="form-control" id="clOpenAmount" maxlength="20"></div>
     <label class="form-label">Type *</label><input type="hidden" id="clOpenSide" value="1">
     <div class="d-flex gap-2 mb-3"><button type="button" class="btn btn-danger flex-fill active" id="clOpenSide1">Due (+)</button><button type="button" class="btn btn-success flex-fill" id="clOpenSide2">Excess (−)</button></div>
     <div class="mb-1"><label class="form-label" for="clOpenNotes">Notes</label><input type="text" class="form-control" id="clOpenNotes" maxlength="255"></div>
@@ -91,9 +91,9 @@ declare(strict_types=1);
    <div class="col-12"><label class="form-label" for="clEditCustomer">Credit Customer</label><input class="form-control" id="clEditCustomer" readonly></div>
    <div class="col-12"><label class="form-label" for="clEditSlipNo">Slip Number *</label><input class="form-control" id="clEditSlipNo" maxlength="50" required></div>
    <div class="col-6"><label class="form-label" for="clEditFuel">Fuel Type</label><input class="form-control" id="clEditFuel" readonly></div>
-   <div class="col-6"><label class="form-label" for="clEditQty">Quantity</label><input class="form-control" id="clEditQty" inputmode="decimal" required maxlength="9"></div>
+   <div class="col-6"><label class="form-label" for="clEditQty">Quantity</label><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="3" min="0" placeholder="0" class="form-control" id="clEditQty" required maxlength="9"></div>
    <div class="col-6"><label class="form-label" for="clEditRate">Rate</label><input class="form-control" id="clEditRate" readonly></div>
-   <div class="col-6"><label class="form-label" for="clEditAmount">Amount</label><input class="form-control" id="clEditAmount" inputmode="decimal" required maxlength="11"></div>
+   <div class="col-6"><label class="form-label" for="clEditAmount">Amount</label><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" placeholder="0" class="form-control" id="clEditAmount" required maxlength="11"></div>
    <div class="col-12"><label class="form-label" for="clEditVehicle">Vehicle Number</label><input class="form-control" id="clEditVehicle" maxlength="30"></div>
    <div class="col-12"><label class="form-label" for="clEditDriver">Driver Name</label><input class="form-control" id="clEditDriver" maxlength="150"></div>
    <div class="col-12"><label class="form-label" for="clEditTerminal">Terminal Bill Number</label><input class="form-control" id="clEditTerminal" maxlength="80"></div>

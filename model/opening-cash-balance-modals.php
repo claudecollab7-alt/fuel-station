@@ -32,7 +32,7 @@
             <div class="col-md-5"><label for="ocbDate" class="form-label fw-semibold">Select Date <span class="text-danger">*</span></label></div>
             <div class="col-md-7"><input id="ocbDate" name="date" type="date" class="form-control" required></div>
             <div class="col-md-5"><label for="ocbAmount" class="form-label fw-semibold">Opening Amount (₹) <span class="text-danger">*</span></label></div>
-            <div class="col-md-7"><input id="ocbAmount" name="amount" type="text" class="form-control" inputmode="decimal"
+            <div class="col-md-7"><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" id="ocbAmount" name="amount" class="form-control"
                     maxlength="19" placeholder="Enter cash amount" required aria-describedby="ocbAmountNote"></div>
           </div>
           <p id="ocbAmountNote" class="small muted mt-3 mb-0">Enter the cash physically available at the end of the selected day. Use 0 if there is no opening cash.</p>

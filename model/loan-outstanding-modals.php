@@ -6,7 +6,7 @@
  <div class="col-12 col-md-6"><label class="form-label" for="olPayParty">Party Name *</label><input class="form-control" id="olPayParty" type="text" readonly></div>
  <div class="col-12 col-md-6"><label class="form-label" for="olPayNumber">Loan Number *</label><input class="form-control" id="olPayNumber" type="text" readonly></div>
  <div class="col-12 col-md-6"><label class="form-label" for="olPayPending">Total Amount Pending *</label><input class="form-control" id="olPayPending" type="text" readonly></div>
- <div class="col-12 col-md-6"><label class="form-label" for="olPayAmount">Amount Paid Now *</label><input class="form-control" id="olPayAmount" type="text" inputmode="decimal" placeholder="0.00" required></div>
+ <div class="col-12 col-md-6"><label class="form-label" for="olPayAmount">Amount Paid Now *</label><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" class="form-control" id="olPayAmount" placeholder="0.00" required></div>
  <div class="col-12 col-md-6"><label class="form-label" for="olPayMode">Mode *</label><select class="form-select" id="olPayMode" required></select></div>
  <div class="col-12 col-md-6"><label class="form-label" for="olPayReference">Ref No</label><input class="form-control" id="olPayReference" type="text" maxlength="100"></div>
  <div class="col-12"><label class="form-label" for="olPayNotes">Note</label><textarea class="form-control" id="olPayNotes" maxlength="500" rows="2"></textarea></div>
@@ -19,7 +19,7 @@
  <div class="col-12 col-md-6"><label class="form-label" for="olEditNumber">Loan Number</label><input class="form-control" id="olEditNumber" type="text" readonly></div>
  <div class="col-12 col-md-6"><label class="form-label" for="olEditPrincipal">Principal Amount</label><input class="form-control" id="olEditPrincipal" type="text" readonly></div>
  <div class="col-12 col-md-6"><label class="form-label" for="olEditPaid">Already Paid</label><input class="form-control" id="olEditPaid" type="text" readonly></div>
- <div class="col-12 col-md-6"><label class="form-label" for="olEditInterest">Interest Amount *</label><input class="form-control" id="olEditInterest" type="text" inputmode="decimal" required></div>
+ <div class="col-12 col-md-6"><label class="form-label" for="olEditInterest">Interest Amount</label><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" placeholder="0" class="form-control" id="olEditInterest"></div>
  <div class="col-12 col-md-6"><label class="form-label" for="olEditDue">Due Date</label><input class="form-control" id="olEditDue" type="date"></div>
  <div class="col-12"><label class="form-label" for="olEditNotes">Notes</label><textarea class="form-control" id="olEditNotes" maxlength="500" rows="3"></textarea></div>
 </div></div><div class="modal-footer"><button class="btn btn-outline-danger" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-success" type="submit" id="olEditSave">Save Changes</button></div></form>

@@ -152,8 +152,8 @@ function openEdit(bank=null){if(state.busy||!can(3))return;
   const ntd=make('td'),name=make('input','form-control bb-edit-name');name.value=b.name;name.maxLength=150;name.required=true;ntd.append(name);tr.append(ntd);
   const ttd=make('td'),type=make('select','form-select bb-edit-type');
   for(const opt of ['Current','OD','Savings','Franchise'])type.append(new Option(opt,opt));type.value=b.account_type;ttd.append(type);tr.append(ttd);
-  const ltd=make('td'),limit=make('input','form-control bb-edit-limit');limit.type='text';limit.inputMode='decimal';limit.setAttribute('data-validation','number');limit.min='0';limit.step='0.01';limit.required=true;limit.value=b.od_limit||'0.00';limit.disabled=type.value!=='OD';
-  type.addEventListener('change',()=>{const yes=type.value==='OD';limit.disabled=!yes;if(!yes)limit.value='0.00';});ltd.append(limit);tr.append(ltd);target.append(tr);
+  const ltd=make('td'),limit=make('input','form-control bb-edit-limit');limit.type='text';limit.inputMode='decimal';limit.setAttribute('data-validation','number');limit.min='0';limit.step='0.01';limit.required=true;limit.value=Number(b.od_limit)?b.od_limit:'';limit.placeholder='0';limit.disabled=type.value!=='OD';
+  type.addEventListener('change',()=>{const yes=type.value==='OD';limit.disabled=!yes;if(!yes)limit.value='';});ltd.append(limit);tr.append(ltd);target.append(tr);
  });
  modal('bbEditModal').show();
 }
@@ -205,7 +205,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
  $('bbEditForm').addEventListener('submit',async e=>{e.preventDefault();if(state.busy||!can(3))return;
   const items=[...$('bbEditRows').querySelectorAll('tr[data-id]')].map(tr=>({
     id:tr.dataset.id,name:tr.querySelector('.bb-edit-name').value,
-    account_type:tr.querySelector('.bb-edit-type').value,od_limit:tr.querySelector('.bb-edit-limit').value
+    account_type:tr.querySelector('.bb-edit-type').value,od_limit:tr.querySelector('.bb-edit-limit').value.trim()||'0'
   }));
   const ok=await save('bulk_update',{items});if(ok)modal('bbEditModal').hide();
  });

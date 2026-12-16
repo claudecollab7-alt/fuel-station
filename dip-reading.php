@@ -561,7 +561,6 @@ $pageTitle='Tank Dip Status';
    const pairs=[['Purchases',totals.purchases],['Gross meter',totals.gross],['Testing',totals.testing],
      ['Calculated closing',known.expected?totals.expected:null],['Dip sales',known.dipSales?totals.dipSales:null],['Variation',known.variance?totals.variance:null]];
    E('dipEntryTotals').innerHTML='<div class="d-flex flex-wrap gap-1">'+pairs.map(([label,num])=>'<span class="badge text-bg-light border p-2 me-1">'+h(label)+': <strong>'+f(num)+' L</strong></span>').join('')+'</div>'+ 
-     (invalid?'<div class="text-danger mt-2">'+invalid+' invalid quantity input(s); correct them before saving.</div>':'')+
      (missing?'<div class="text-secondary mt-2">Measured closing reading is needed to calculate actual dip sales for '+missing+' tank(s).</div>':'')+
      (pending?'<div class="text-warning-emphasis mt-2">'+pending+' tank(s) include pending or unmapped gun duties; variation is unavailable until finalized.</div>':'');
  }
@@ -599,14 +598,13 @@ $pageTitle='Tank Dip Status';
      testing+=Number(tank.testing||0);previous+=Number(tank.testing_return||0);
      returnNow+=entered;available+=max;
    }
-   E('dipReturnTotals').innerHTML='<strong>Automatic return summary (L):</strong> Total testing '+f(testing)+' · Previously returned '+f(previous)+' · Remaining before this return '+f(available)+' · <strong>New return '+f(returnNow)+'</strong> · Remaining after '+f(dipRound(available-returnNow))+
-     (invalid?' <span class="text-danger">· Correct '+invalid+' invalid quantity input(s).</span>':'');
+   E('dipReturnTotals').innerHTML='<strong>Automatic return summary (L):</strong> Total testing '+f(testing)+' · Previously returned '+f(previous)+' · Remaining before this return '+f(available)+' · <strong>New return '+f(returnNow)+'</strong> · Remaining after '+f(dipRound(available-returnNow));
  }
  function returnTestingPayload(){
    const items=[];
    for(const tr of E('dipReturnRows').querySelectorAll('tr[data-dip-return-tank]')){
      const raw=tr.querySelector('.dip-return-qty').value.trim();
-     if(raw==='')continue;
+     if(raw===''||Number(raw)===0)continue;
      if(!/^(?:0|[1-9]\d{0,9})(?:\.\d{1,3})?$/.test(raw))throw Error('Enter a valid return quantity with at most three decimals.');
      const quantity=Number(raw),max=Number(tr.dataset.max);
      if(!Number.isFinite(quantity)||quantity<=0)throw Error('Testing Return Litres must be greater than zero.');

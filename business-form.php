@@ -499,7 +499,7 @@ $pageTitle = 'Business Form';
         document.getElementById("subscriptionDaysField").hidden = cycle !== "custom" && cycle !== "trial";
         document.getElementById("subscriptionDays").max = cycle === "trial" ? "90" : "3650";
         document.getElementById("subscriptionPrice").readOnly = cycle === "trial";
-        if (cycle === "trial") document.getElementById("subscriptionPrice").value = "0.00";
+        if (cycle === "trial") document.getElementById("subscriptionPrice").value = "";
         document.getElementById("subscriptionPermissionWrap").hidden = !subCustom.checked;
         if (subCustom.checked) loadBusinessSubscriptionOptions();
     }

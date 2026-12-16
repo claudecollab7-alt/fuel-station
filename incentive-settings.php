@@ -118,12 +118,12 @@ $pageTitle = 'Incentive Settings';
       const glyph=document.createElement('i');glyph.dataset.lucide='fuel';glyph.setAttribute('aria-hidden','true');
       name.appendChild(glyph);name.appendChild(document.createTextNode(' '+gun.name+' - '+gun.fuel_name));
       const rateCell=td();const rate=document.createElement('input');rate.type='text';rate.inputMode='decimal';rate.setAttribute('data-validation','number');rate.className='form-control is-rate';
-      rate.min='0';rate.max='9999.9999';rate.step='0.0001';rate.inputMode='decimal';rate.required=true;
-      rate.value=String(gun.rate_per_litre??'0');rate.setAttribute('aria-label','Incentive per litre for '+gun.name);
+      rate.min='0';rate.max='9999.9999';rate.step='0.0001';rate.inputMode='decimal';rate.placeholder='0';
+      rate.value=Number(gun.rate_per_litre)?String(gun.rate_per_litre):'';rate.setAttribute('aria-label','Incentive per litre for '+gun.name);
       rateCell.appendChild(rate);
       const targetCell=td();const target=document.createElement('input');target.type='text';target.inputMode='decimal';target.setAttribute('data-validation','number');target.className='form-control is-target';
       target.min='0';target.max='99999999.999';target.step='0.001';target.inputMode='decimal';
-      target.placeholder='0';target.value=String(gun.min_sales_litres??'0');
+      target.placeholder='0';target.value=Number(gun.min_sales_litres)?String(gun.min_sales_litres):'';
       target.setAttribute('aria-label','Minimum sales target in litres for '+gun.name);
       targetCell.appendChild(target);
       row.append(name,rateCell,targetCell);tbody.appendChild(row);
@@ -157,14 +157,12 @@ $pageTitle = 'Incentive Settings';
     const list=[...byId('isRows').querySelectorAll('tr[data-id]')];
     for(const row of list){
       for(const input of row.querySelectorAll('input')){
-        if(!input.checkValidity()){
-          input.reportValidity();return;
-        }
+        if(!window.Validation.checkNumbers(input))return;
       }
     }
     const guns=list.map(row=>({id:Number(row.dataset.id),
-      rate_per_litre:row.querySelector('.is-rate').value.trim(),
-      min_sales_litres:row.querySelector('.is-target').value.trim()}));
+      rate_per_litre:row.querySelector('.is-rate').value.trim()||'0',
+      min_sales_litres:row.querySelector('.is-target').value.trim()||'0'}));
     state.busy=true;sync();message('');
     try{
       const response=await App.api('api/incentive-settings.php',{

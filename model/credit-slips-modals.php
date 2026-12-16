@@ -65,7 +65,7 @@ declare(strict_types=1);
      <div class="mb-3"><label for="csTempCustomer" class="form-label">Customer Name *</label>
       <input id="csTempCustomer" class="form-control" maxlength="150" required placeholder="Enter Customer Name"></div>
      <div class="mb-3"><label for="csTempAmount" class="form-label">Amount *</label>
-      <input id="csTempAmount" class="form-control" inputmode="decimal" required placeholder="0.00" aria-label="Temporary credit amount"></div>
+      <input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" id="csTempAmount" class="form-control" required placeholder="0.00" aria-label="Temporary credit amount"></div>
      <div class="mb-3"><label for="csTempCashier" class="form-label">Cashier Name *</label>
       <select id="csTempCashier" class="form-select" required><option value="">Select Cashier</option></select></div>
      <div class="mb-3"><label for="csTempDate" class="form-label">Business Date</label>
@@ -98,7 +98,7 @@ declare(strict_types=1);
    <div class="mb-3"><label class="form-label">Customer</label><div class="form-control" id="csTempPayCustomer">—</div></div>
    <div class="mb-3"><label class="form-label">Pending Amount</label><div class="form-control" id="csTempPayPending">₹0.00</div></div>
    <div class="mb-3"><label for="csTempPayAmount" class="form-label">Payment Amount *</label>
-    <input id="csTempPayAmount" class="form-control" inputmode="decimal" required></div>
+    <input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" placeholder="0" id="csTempPayAmount" class="form-control" required></div>
    <div class="mb-3"><label for="csTempPayCashier" class="form-label">Received By *</label>
     <select id="csTempPayCashier" class="form-select" required><option value="">Select Cashier</option></select></div>
    <div class="mb-3"><label for="csTempPayMethod" class="form-label">Payment Mode *</label>

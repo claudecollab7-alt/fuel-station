@@ -78,7 +78,7 @@
         }
 
         function markRequiredField(field) {
-            if (!field || !field.required) return;
+            if (!field || !(field.required || field.hasAttribute("data-number-required"))) return;
 
             var container = fieldContainer(field);
             if (!container) return;
@@ -124,7 +124,7 @@
         function rulesFor(field) {
             var rules = (field.getAttribute("data-validation") || "")
                 .split(/[|,\s]+/).filter(Boolean);
-            if (field.required && rules.indexOf("required") === -1) rules.unshift("required");
+            if ((field.required || field.hasAttribute("data-number-required")) && rules.indexOf("required") === -1) rules.unshift("required");
             return rules;
         }
 
@@ -579,6 +579,38 @@
             return true;
         }
 
+        function numberFields(root) {
+            var list = [];
+            if (!root) return list;
+            if (root.nodeType === 1 && root.matches && root.matches('[data-validation~="number"]')) list.push(root);
+            if (root.querySelectorAll) {
+                Array.prototype.push.apply(list, root.querySelectorAll('[data-validation~="number"]'));
+            }
+            return list;
+        }
+
+        /* Validate every numeric field inside root; the first problem is shown as a toast. */
+        function checkNumbers(root) {
+            var firstInvalid = null;
+            numberFields(root || document).forEach(function (field) {
+                if (firstInvalid) return;
+                if (!validateField(field, false)) firstInvalid = field;
+            });
+            if (firstInvalid && firstInvalid.focus) firstInvalid.focus();
+            return firstInvalid === null;
+        }
+
+        function bindNumberForm(form) {
+            if (!form || form.getAttribute("data-number-form-bound") === "1") return;
+            form.setAttribute("data-number-form-bound", "1");
+            form.addEventListener("submit", function (event) {
+                if (!checkNumbers(form)) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                }
+            }, true);
+        }
+
         function bindNumber(root) {
             root = root || document;
             var list = [];
@@ -589,6 +621,17 @@
             list.forEach(function (field) {
                 if (field.getAttribute("data-number-bound") === "1") return;
                 field.setAttribute("data-number-bound", "1");
+                /*
+                * Numeric fields never use the browser's own validation bubbles: drop
+                * required / pattern and report every problem through the toast instead.
+                */
+                field.removeAttribute("pattern");
+                if (field.required) {
+                    field.setAttribute("data-number-required", "1");
+                    field.removeAttribute("required");
+                    field.setAttribute("aria-required", "true");
+                }
+                bindNumberForm(field.form);
                 if (!field.getAttribute("inputmode")) field.setAttribute("inputmode", numberPlaces(field) > 0 ? "decimal" : "numeric");
                 if (field.getAttribute("data-validation-bound") === "1") return;
                 field.setAttribute("data-validation-bound", "1");
@@ -666,6 +709,7 @@
         window.Validation = {
             init: init,
             bindNumber: bindNumber,
+            checkNumbers: checkNumbers,
             validateField: validateField,
             validateForm: validateForm,
             formatField: sanitizeField,

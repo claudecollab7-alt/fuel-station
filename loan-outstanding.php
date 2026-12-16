@@ -58,7 +58,7 @@ function initTable(){table=AppDataTable.init('#olOutstandingTable',{
    {data:'direction',render:(v,t)=>t==='display'?'<span class="badge '+(v==='TAKEN'?'bg-danger':'bg-success')+'">'+(v==='TAKEN'?'Taken':'Given')+'</span>':v},
    {data:'entry_date',render:(v,t)=>t==='display'?dateDisplay(v):v},
    {data:'amount',className:'text-end',render:(v,t)=>t==='display'?cash(v):Number(v)},
-   {data:'interest_amount',className:'text-end',render:(v,t,r)=>{if(t!=='display')return Number(v||0);if(!allowed(3))return cash(v);return '<input class="form-control form-control-sm" type="text" inputmode="decimal" data-ol-interest="'+Number(r.id)+'" value="'+escapeHtml(Number(v||0).toFixed(2))+'" aria-label="Interest for '+escapeHtml(r.loan_no)+'" style="min-width:90px;max-width:125px">';}},
+   {data:'interest_amount',className:'text-end',render:(v,t,r)=>{if(t!=='display')return Number(v||0);if(!allowed(3))return cash(v);return '<input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" placeholder="0" class="form-control form-control-sm" data-ol-interest="'+Number(r.id)+'" value="'+escapeHtml(Number(v||0)?Number(v).toFixed(2):'')+'" aria-label="Interest for '+escapeHtml(r.loan_no)+'" style="min-width:90px;max-width:125px">';}},
    {data:'final_amount',className:'text-end',render:(v,t)=>t==='display'?cash(v):Number(v)},
    {data:'paid_amount',className:'text-end',render:(v,t)=>t==='display'?cash(v):Number(v)},
    {data:'pending_amount',className:'text-end',render:(v,t)=>t==='display'?'<strong class="text-danger">'+cash(v)+'</strong>':Number(v)},
@@ -87,11 +87,11 @@ function openPay(id){const r=selected(id);if(!r||!allowed(11)||!businessDate)ret
 function openEdit(id){const r=selected(id);if(!r||!allowed(3))return;
  E('olEditForm').reset();E('olEditId').value=r.id;E('olEditParty').value=r.party_name;E('olEditNumber').value=r.loan_no;
  E('olEditPrincipal').value=Number(r.amount).toFixed(2);E('olEditPaid').value=Number(r.paid_amount).toFixed(2);
- E('olEditInterest').value=Number(r.interest_amount||0).toFixed(2);E('olEditDue').value=r.due_date||'';E('olEditDue').min=r.entry_date;
+ E('olEditInterest').value=Number(r.interest_amount||0)?Number(r.interest_amount).toFixed(2):'';E('olEditDue').value=r.due_date||'';E('olEditDue').min=r.entry_date;
  E('olEditNotes').value=r.notes||'';modals.olEditModal.show();}
 async function updateInterest(input){const r=selected(input.dataset.olInterest);if(!r||!allowed(3))return;
- if(String(input.value).trim()===Number(r.interest_amount||0).toFixed(2))return;
- input.disabled=true;try{const result=await App.api('api/loan-outstanding.php',{method:'POST',body:{operation:'edit_loan',loan_id:r.id,interest_amount:input.value,due_date:r.due_date||'',notes:r.notes||''}});notice(result.message);await load();}
+ if((Number(String(input.value).trim()||0)).toFixed(2)===Number(r.interest_amount||0).toFixed(2))return;
+ input.disabled=true;try{const result=await App.api('api/loan-outstanding.php',{method:'POST',body:{operation:'edit_loan',loan_id:r.id,interest_amount:String(input.value).trim()||'0',due_date:r.due_date||'',notes:r.notes||''}});notice(result.message);await load();}
  catch(e){input.value=Number(r.interest_amount||0).toFixed(2);error(e);}finally{input.disabled=false;}}
 function wire(){E('olFilterForm').addEventListener('submit',ev=>{ev.preventDefault();load().catch(error);});
  E('olAddLoan').addEventListener('click',()=>LoanForms.openLoan().catch(error));
@@ -109,7 +109,7 @@ function wire(){E('olFilterForm').addEventListener('submit',ev=>{ev.preventDefau
     modals.olPaymentModal.hide();notice(resp.message);await load();}catch(e){error(e);}finally{button.disabled=false;}
  });
  E('olEditForm').addEventListener('submit',async ev=>{ev.preventDefault();const button=E('olEditSave');button.disabled=true;
-  try{const resp=await App.api('api/loan-outstanding.php',{method:'POST',body:{operation:'edit_loan',loan_id:E('olEditId').value,interest_amount:E('olEditInterest').value,due_date:E('olEditDue').value,notes:E('olEditNotes').value}});
+  try{const resp=await App.api('api/loan-outstanding.php',{method:'POST',body:{operation:'edit_loan',loan_id:E('olEditId').value,interest_amount:E('olEditInterest').value.trim()||'0',due_date:E('olEditDue').value,notes:E('olEditNotes').value}});
     modals.olEditModal.hide();notice(resp.message);await load();}catch(e){error(e);}finally{button.disabled=false;}
  });
  document.addEventListener('loans:changed',()=>load().catch(error));

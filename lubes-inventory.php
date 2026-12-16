@@ -373,7 +373,7 @@ document.addEventListener('DOMContentLoaded',function(){
  E('luAddLine').addEventListener('click',purchaseRow);
  E('lubePurchaseForm').addEventListener('submit',async function(ev){
    ev.preventDefault();purchaseMessage('');
-   var form=this; if(!form.reportValidity())return;
+   var form=this; if(window.Validation&&!window.Validation.checkNumbers(form))return; if(!form.reportValidity())return;
    var lines=[],seen=new Set(),invalid='';
    Array.from(E('luPurchaseRows').children).forEach(function(tr){
      var ref=tr.querySelector('[data-purchase-product]').value,inputs=tr.querySelectorAll('[data-purchase-value]');

@@ -179,8 +179,8 @@ const tr=document.createElement('tr');tr.innerHTML=`
 <td><select class="form-select form-select-sm cs-fuel-select"><option value="">Select Fuel</option></select></td>
 <td><select class="form-select form-select-sm cs-assignment"><option value="">Select Gun</option></select></td>
 <td><input class="form-control form-control-sm cs-rate" readonly value="—" tabindex="-1"></td>
-<td><input class="form-control form-control-sm cs-quantity" inputmode="decimal" placeholder="0.000"></td>
-<td><input class="form-control form-control-sm cs-amount" inputmode="decimal" placeholder="0.00"></td>
+<td><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="3" min="0" class="form-control form-control-sm cs-quantity" placeholder="0.000"></td>
+<td><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" class="form-control form-control-sm cs-amount" placeholder="0.00"></td>
 <td><input class="form-control form-control-sm cs-vehicle" maxlength="30" list="csVehicleList"></td>
 <td><input class="form-control form-control-sm cs-cash" inputmode="decimal" value="" placeholder="0" data-validation="number" step="0.01" min="0"></td>
 <td><input class="form-control form-control-sm cs-driver" maxlength="150"></td>

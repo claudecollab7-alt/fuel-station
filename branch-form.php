@@ -240,7 +240,7 @@ $pageTitle = 'Branch Form';
                     </div></div>
                     <div class="col" id="subscriptionDaysField" hidden><div class="field">
                         <label class="form-label" for="subscriptionDays">Duration (Days)</label>
-                        <input class="form-control" type="text" inputmode="numeric" id="subscriptionDays" value="90" maxlength="4">
+                        <input type="text" inputmode="numeric" data-validation="number" data-decimal-places="0" min="1" placeholder="0" class="form-control" id="subscriptionDays" value="90" maxlength="4">
                     </div></div>
                     <div class="col"><div class="field">
                         <label class="form-label" for="subscriptionPrice">Plan Amount (₹)</label>
@@ -248,7 +248,7 @@ $pageTitle = 'Branch Form';
                     </div></div>
                     <div class="col"><div class="field">
                         <label class="form-label" for="subscriptionGrace">Grace Period (Days, 0–30)</label>
-                        <input class="form-control" type="text" inputmode="numeric" id="subscriptionGrace" value="3" maxlength="2">
+                        <input type="text" inputmode="numeric" data-validation="number" data-decimal-places="0" min="0" placeholder="0" class="form-control" id="subscriptionGrace" value="3" maxlength="2">
                     </div></div>
                 </div>
                 <div class="d-flex flex-wrap gap-3 mt-3">
@@ -502,7 +502,7 @@ $pageTitle = 'Branch Form';
         var cycle = document.getElementById("subscriptionCycle").value;
         document.getElementById("subscriptionDaysField").hidden = !["custom", "trial"].includes(cycle);
         if (cycle === "trial") {
-            document.getElementById("subscriptionPrice").value = "0.00";
+            document.getElementById("subscriptionPrice").value = "";
         }
         document.getElementById("subscriptionPrice").readOnly = cycle === "trial";
         document.getElementById("subscriptionPermissionWrap").hidden = !active || !subCustom.checked;
@@ -588,7 +588,7 @@ $pageTitle = 'Branch Form';
             document.getElementById("subscriptionCycle").value = sub.cycle;
             document.getElementById("subscriptionStart").value = sub.start_date;
             document.getElementById("subscriptionDays").value = String(sub.custom_days || 90);
-            document.getElementById("subscriptionPrice").value = Number(sub.price || 0) > 0 ? String(sub.price) : (sub.cycle === "trial" ? "0.00" : "");
+            document.getElementById("subscriptionPrice").value = Number(sub.price || 0) > 0 ? String(sub.price) : "";
             document.getElementById("subscriptionGrace").value = String(sub.grace_days ?? 0);
             document.getElementById("subscriptionSuspended").checked = !!sub.suspended;
             subCustom.checked = sub.custom_permissions !== null && typeof sub.custom_permissions === "object";

@@ -3236,6 +3236,8 @@ $pageTitle = 'Settings';
 
         if (!mailCanManage) return;
 
+        if (window.Validation && !window.Validation.checkNumbers(mailForm)) return;
+
         if (!mailForm.checkValidity()) {
 
             mailForm.reportValidity();

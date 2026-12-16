@@ -123,10 +123,10 @@ rowTable('cdVehicleRows',d.vehicles,r=>'<tr><td>'+esc(r.vehicle_no)+'</td><td>'+
 rowTable('cdDepositRows',d.deposits,r=>'<tr><td>'+esc(r.deposit_date)+'</td><td>'+esc(r.method_name)+'</td><td>'+esc(r.reference_no||'—')+'</td><td>'+fmt(r.amount)+'</td></tr>',4);
 const max=Math.max(1,...d.months.map(x=>Number(x.amount||0)));
 E('cdMonthly').innerHTML=d.months.map(x=>'<div class="row align-items-center g-2 mb-2"><div class="col-3 col-md-2">'+esc(x.label)+'</div><div class="col"><div class="progress" role="progressbar" aria-valuenow="'+Math.round(Number(x.amount)/max*100)+'" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width:'+Math.max(0,Math.min(100,Number(x.amount)/max*100))+'%"></div></div></div><div class="col-auto text-end">'+fmt(x.amount)+'</div></div>').join('');
-E('cdName').value=g.name||'';E('cdMobile').value=g.contact_mobile||'';E('cdCycle').value=g.billing_cycle||'Monthly';E('cdDays').value=g.credit_days||0;
+E('cdName').value=g.name||'';E('cdMobile').value=g.contact_mobile||'';E('cdCycle').value=g.billing_cycle||'Monthly';E('cdDays').value=Number(g.credit_days)?g.credit_days:'';
 for(const [id,key] of [['cdAddress','address'],['cdEmail','email'],['cdGstin','gstin'],['cdPan','pan'],['cdAadhaar','aadhaar'],['cdAuthName','authorised_name'],['cdAuthRole','authorised_designation'],['cdAuthMobile','authorised_mobile'],['cdState','state_name'],['cdDistrict','district'],['cdCode','code_number']])fill(id,key);
 E('cdPersonal').checked=Number(p.is_personal||0)===1;
-E('cdLimit').value=g.credit_limit||'0.00';E('cdService').value=p.service_charge_pct||'0';
+E('cdLimit').value=Number(g.credit_limit)?g.credit_limit:'';E('cdService').value=Number(p.service_charge_pct)?p.service_charge_pct:'';
 E('cdDepositDate').value=d.business_date;E('cdBookDate').value=d.business_date;
 const mode=E('cdDepositMode');mode.replaceChildren(new Option('Select Payment Mode',''));d.methods.forEach(m=>mode.append(new Option(m.method_name,m.id)));
 for(const b of document.querySelectorAll('[data-cd-action]'))b.disabled=!can(b.dataset.cdAction);
@@ -139,14 +139,14 @@ async function save(body,id){if(busy)return;busy=true;const form=id?E(id):null;c
 try{const r=await App.api(API,{method:'POST',body:{...body,ref:GROUP_REF}});if(id)modal(id.replace('Form','Modal')).hide();await load();if(typeof showToast==='function')showToast(r.message||'Saved',{type:'success'});}
 catch(e){msg(e.message||'Unable to save.');}finally{busy=false;if(submit)submit.disabled=false;}}
 async function saveOpening(e){e.preventDefault();if(busy)return;busy=true;
-try{const r=await App.api(LEDGER,{method:'POST',body:{operation:'save_opening',group_id:Number(state?.customer?.id||0),opening_date:value('cdOpenDate'),opening_amount:value('cdOpenAmount'),balance_side:Number(value('cdOpenSide'))}});
+try{const r=await App.api(LEDGER,{method:'POST',body:{operation:'save_opening',group_id:Number(state?.customer?.id||0),opening_date:value('cdOpenDate'),opening_amount:value('cdOpenAmount')||'0',balance_side:Number(value('cdOpenSide'))}});
 modal('cdOpeningModal').hide();await load();if(typeof showToast==='function')showToast(r.message||'Opening Balance updated',{type:'success'});}
 catch(err){msg(err.message||'Opening balance was not saved.');}finally{busy=false;}}
 function renderDiscounts(){const rows=[...(state.fuels||[]).map(x=>({kind:'FUEL',...x})),...(state.lubes||[]).map(x=>({kind:'LUBE',...x}))];
 E('cdDiscountRows').innerHTML=rows.map(x=>{const saved=(state.discounts||[]).find(d=>d.product_kind===x.kind&&Number(d.product_id)===Number(x.id))||{};
-return '<tr data-kind="'+x.kind+'" data-id="'+Number(x.id)+'"><td>'+esc(x.name)+'</td><td><input inputmode="decimal" class="form-control cd-discount-value" value="'+esc(saved.discount_value||'0')+'" required></td><td><select class="form-select cd-discount-type"><option value="AMOUNT" '+(saved.discount_type==='PERCENT'?'':'selected')+'>Amount</option><option value="PERCENT" '+(saved.discount_type==='PERCENT'?'selected':'')+'>Percent</option></select></td></tr>';}).join('')||'<tr><td colspan="3">No active products.</td></tr>';}
+return '<tr data-kind="'+x.kind+'" data-id="'+Number(x.id)+'"><td>'+esc(x.name)+'</td><td><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" placeholder="0" class="form-control cd-discount-value" value="'+(Number(saved.discount_value)?esc(saved.discount_value):'')+'"></td><td><select class="form-select cd-discount-type"><option value="AMOUNT" '+(saved.discount_type==='PERCENT'?'':'selected')+'>Amount</option><option value="PERCENT" '+(saved.discount_type==='PERCENT'?'selected':'')+'>Percent</option></select></td></tr>';}).join('')||'<tr><td colspan="3">No active products.</td></tr>';}
 async function openOpening(){try{const r=await App.api(LEDGER+'?'+new URLSearchParams({view:'opening',group_id:Number(state?.customer?.id||0)}));
-const d=r.data||{};E('cdOpenDate').value=d.opening_date||'';E('cdOpenAmount').value=d.opening_amount||'0.00';E('cdOpenSide').value=String(d.balance_side||1);
+const d=r.data||{};E('cdOpenDate').value=d.opening_date||'';E('cdOpenAmount').value=Number(d.opening_amount)?d.opening_amount:'';E('cdOpenSide').value=String(d.balance_side||1);
 modal('cdOpeningModal').show();}catch(e){msg(e.message||'Could not load opening balance.');}}
 
 // Only the four customer-specific shortcuts are displayed here.
@@ -195,14 +195,14 @@ function connect(){E('cdDeactivate').addEventListener('click',async()=>{if(!can(
 document.querySelectorAll('[data-cd-modal]').forEach(b=>b.addEventListener('click',()=>{if(b.disabled)return;let id=b.dataset.cdModal;
 if(id==='cdDiscountModal')renderDiscounts();if(id==='cdOpeningModal'){openOpening();return;}
 modal(id).show();}));
-E('cdProfileForm').addEventListener('submit',e=>{e.preventDefault();save({operation:'profile',name:value('cdName'),contact_mobile:value('cdMobile'),billing_cycle:value('cdCycle'),credit_days:value('cdDays'),address:value('cdAddress'),email:value('cdEmail'),gstin:value('cdGstin'),pan:value('cdPan'),aadhaar:value('cdAadhaar'),authorised_name:value('cdAuthName'),authorised_designation:value('cdAuthRole'),authorised_mobile:value('cdAuthMobile'),state_name:value('cdState'),district:value('cdDistrict'),code_number:value('cdCode'),is_personal:E('cdPersonal').checked?1:0},'cdProfileForm');});
+E('cdProfileForm').addEventListener('submit',e=>{e.preventDefault();save({operation:'profile',name:value('cdName'),contact_mobile:value('cdMobile'),billing_cycle:value('cdCycle'),credit_days:value('cdDays')||'0',address:value('cdAddress'),email:value('cdEmail'),gstin:value('cdGstin'),pan:value('cdPan'),aadhaar:value('cdAadhaar'),authorised_name:value('cdAuthName'),authorised_designation:value('cdAuthRole'),authorised_mobile:value('cdAuthMobile'),state_name:value('cdState'),district:value('cdDistrict'),code_number:value('cdCode'),is_personal:E('cdPersonal').checked?1:0},'cdProfileForm');});
 E('cdOpeningForm').addEventListener('submit',saveOpening);
-E('cdLimitForm').addEventListener('submit',e=>{e.preventDefault();save({operation:'credit_limit',credit_limit:value('cdLimit')},'cdLimitForm');});
-E('cdServiceForm').addEventListener('submit',e=>{e.preventDefault();save({operation:'service_charge',service_charge_pct:value('cdService')},'cdServiceForm');});
+E('cdLimitForm').addEventListener('submit',e=>{e.preventDefault();save({operation:'credit_limit',credit_limit:value('cdLimit')||'0'},'cdLimitForm');});
+E('cdServiceForm').addEventListener('submit',e=>{e.preventDefault();save({operation:'service_charge',service_charge_pct:value('cdService')||'0'},'cdServiceForm');});
 E('cdDepositForm').addEventListener('submit',e=>{e.preventDefault();save({operation:'deposit',date:value('cdDepositDate'),method_id:value('cdDepositMode'),amount:value('cdDepositAmount'),reference_no:value('cdDepositRef')},'cdDepositForm');});
 E('cdBookForm').addEventListener('submit',e=>{e.preventDefault();save({operation:'issue_book',series:value('cdBookSeries'),start:value('cdBookStart'),end:value('cdBookEnd'),vehicle_no:value('cdBookVehicle'),issued_on:value('cdBookDate')},'cdBookForm');});
 E('cdVehicleForm').addEventListener('submit',e=>{e.preventDefault();save({operation:'vehicle',vehicle_no:value('cdVehicleNo'),name:value('cdVehiclePerson'),mobile:value('cdVehicleMobile')},'cdVehicleForm');});
-E('cdDiscountForm').addEventListener('submit',e=>{e.preventDefault();const rows=[...E('cdDiscountRows').querySelectorAll('tr[data-kind]')].map(tr=>({product_kind:tr.dataset.kind,product_id:Number(tr.dataset.id),discount_type:tr.querySelector('.cd-discount-type').value,discount_value:tr.querySelector('.cd-discount-value').value.trim()}));save({operation:'discounts',rows},'cdDiscountForm');});
+E('cdDiscountForm').addEventListener('submit',e=>{e.preventDefault();const rows=[...E('cdDiscountRows').querySelectorAll('tr[data-kind]')].map(tr=>({product_kind:tr.dataset.kind,product_id:Number(tr.dataset.id),discount_type:tr.querySelector('.cd-discount-type').value,discount_value:tr.querySelector('.cd-discount-value').value.trim()||'0'}));save({operation:'discounts',rows},'cdDiscountForm');});
 }
 document.addEventListener('DOMContentLoaded',()=>{if(!window.App?.requireAuth?.())return;connect();load();loadCreditMenus();icons();});
 })();

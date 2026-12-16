@@ -199,7 +199,7 @@ $headScripts = [
 
                             value="" placeholder="0"
 
-                            data-validation="integer"
+                            data-validation="number" data-decimal-places="0" min="0"
 
                         >
 

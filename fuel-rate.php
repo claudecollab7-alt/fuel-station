@@ -144,7 +144,7 @@ $rateDate=(new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->form
      const fuel=S.items.find(x=>x.key==='fuel:'+Number(g.fuel_type_id));
      const isInitial=fuel?.rate===null;
      const label=text('label',g.name+(g.historical?' · Duty #'+g.shift_id:'')+(isInitial&&!g.historical?' · Duty opening '+numberRate(g.opening):' · Minimum '+numberRate(g.minimum))+(g.historical&&g.maximum!==null?' · Maximum '+numberRate(g.maximum):''),'form-label fw-semibold');
-     const inp=document.createElement('input');inp.type='text';inp.inputMode='decimal';inp.autocomplete='off';
+     const inp=document.createElement('input');inp.type='text';inp.inputMode='decimal';inp.setAttribute('data-validation','number');inp.setAttribute('data-decimal-places','3');inp.min='0';inp.autocomplete='off';
      inp.className='form-control';inp.dataset.gunId=String(g.id);inp.placeholder=g.historical?'Actual recorded boundary meter':'Actual current totaliser';inp.value=existing.get(String(g.id))||'';
      inp.disabled=S.busy||!canUpdate();inp.addEventListener('input',()=>{renderTesting();updateButtons();});
      field.append(label,inp);
@@ -189,7 +189,7 @@ $rateDate=(new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->form
      line.append(productImage(item.kind),text('span',item.name,'fw-semibold'));name.appendChild(line);
      const rate=text('td',numberRate(item.rate),'fw-semibold');
      const cell=document.createElement('td');const inp=document.createElement('input');
-     inp.type='text';inp.inputMode='decimal';inp.autocomplete='off';inp.className='form-control';
+     inp.type='text';inp.inputMode='decimal';inp.setAttribute('data-validation','number');inp.setAttribute('data-decimal-places',item.kind==='fuel'?'3':'2');inp.min='0';inp.autocomplete='off';inp.className='form-control';
      inp.dataset.rateKey=item.key;inp.dataset.canEdit=item.can_edit?'1':'0';
      inp.placeholder=item.can_edit?'Enter new rate':'Update permission required';
      inp.setAttribute('aria-label','New rate for '+item.name);

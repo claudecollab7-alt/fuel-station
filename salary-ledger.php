@@ -185,7 +185,7 @@ document.addEventListener('DOMContentLoaded', function(){
     }catch(e){showError(e,'Unable to load existing opening balance.');}
   }
   async function submitForm(form,operation){
-    if(!form.reportValidity())return;
+    if(window.Validation&&!window.Validation.checkNumbers(form))return;if(!form.reportValidity())return;
     var data={operation:operation};new FormData(form).forEach(function(v,k){data[k]=v;});
     if(operation==='opening')data.update_existing=openingExisting?1:0;
     var save=form.querySelector('[type="submit"]');save.disabled=true;

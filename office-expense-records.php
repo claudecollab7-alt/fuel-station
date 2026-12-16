@@ -216,7 +216,7 @@ async function cancelRecord(r){if(!can(4)||!window.confirm('Cancel this expense?
  try{await App.api('api/office-expense-records.php',{method:'POST',body:{operation:'cancel',id:r.id}});tell('Expense cancelled.');await loadList();}catch(e){tell(e.message||'Unable to cancel.',true);}}
 async function saveBatch(){if(!can(2)||R.busy)return;
  const rows=[...$('oerInputRows').querySelectorAll('tr[data-type-id]')],items=[];
- for(const row of rows){const v=n=>row.querySelector(`[data-field="${n}"]`)?.value.trim()||'',amount=v('amount');if(amount==='')continue;
+ for(const row of rows){const v=n=>row.querySelector(`[data-field="${n}"]`)?.value.trim()||'',amount=v('amount');if(amount===''||Number(amount)===0)continue;
   if(!Number.isFinite(Number(amount))||Number(amount)<=0){tell('Enter a valid amount.',true);return;}
   const method=R.methods.find(m=>String(m.id)===v('method'));if(!method){tell('Select a payment method for every amount.',true);return;}
   if(Number(method.requires_reference)===1&&!v('reference')){tell('Reference number is required for '+method.method_name+'.',true);return;}
@@ -230,7 +230,7 @@ async function saveBatch(){if(!can(2)||R.busy)return;
  catch(e){tell(e.message||'Could not save office expenses.',true);}
  finally{R.busy=false;$('oerSaveBatch').disabled=!can(2);}
 }
-async function saveSalary(event){event.preventDefault();const form=$('oerSalaryForm');if(!form.reportValidity())return;
+async function saveSalary(event){event.preventDefault();const form=$('oerSalaryForm');if(window.Validation&&!window.Validation.checkNumbers(form))return;if(!form.reportValidity())return;
  const mode=R.methods.find(x=>String(x.id)===$('oerSalaryMode').value);if(!mode)return;
  if(Number(mode.requires_reference)&&!$('oerSalaryRef').value.trim()){tell('Payment reference required for this mode.',true);return;}
  const body={operation:'save_salary',employee_id:Number($('oerSalaryEmployee').value),expense_date:$('oerSalaryDate').value,payment_method_id:Number(mode.id),amount:$('oerSalaryAmount').value,reference_no:$('oerSalaryRef').value.trim(),notes:$('oerSalaryNotes').value.trim(),request_token:form.dataset.token||crypto.randomUUID()};form.dataset.token=body.request_token;

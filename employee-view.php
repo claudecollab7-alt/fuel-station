@@ -365,7 +365,7 @@ $headScripts = [];
             numberValue('calculatorAdvance', preview.advance_due);
             var incentiveInput = document.getElementById('calculatorIncentive');
             incentiveInput.disabled = preview.employee.incentive_status !== 1;
-            if (incentiveInput.disabled) incentiveInput.value = '0';
+            if (incentiveInput.disabled) incentiveInput.value = '';
             recalculate();
         } catch(error) {
             preview = null;

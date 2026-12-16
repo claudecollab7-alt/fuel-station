@@ -125,7 +125,7 @@ document.addEventListener('DOMContentLoaded',function(){
        let td1=document.createElement('td');td1.textContent=String(i+1);
        let td2=document.createElement('td');td2.textContent=item.name;
        let td3=document.createElement('td');const input=document.createElement('input');
-       input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min='0';input.step='0.001';input.inputMode='decimal';input.className='form-control';input.setAttribute('aria-label','Opening stock for '+item.name);
+       input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min='0';input.step='0.001';input.placeholder='0';input.className='form-control';input.setAttribute('aria-label','Opening stock for '+item.name);
        input.value=drafts.has(item.ref)?drafts.get(item.ref):'';
        input.addEventListener('input',()=>{if(input.value.trim()==='')drafts.delete(item.ref);else drafts.set(item.ref,input.value.trim());});
        td3.appendChild(input);tr.append(td1,td2,td3);tbody.appendChild(tr);

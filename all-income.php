@@ -280,7 +280,7 @@ $common='assets/img/common/';
  async function saveBatch(){if(S.busy||!can(2))return;const rows=[];
   try{
    for(const tr of $('aiInputRows').querySelectorAll('tr[data-type-id]')){
-    const amount=read(tr,'amount');if(amount==='')continue;
+    const amount=read(tr,'amount');if(amount===''||Number(amount)===0)continue;
     if(!/^\d+(?:\.\d{1,2})?$/.test(amount)||Number(amount)<=0){notify('Enter a valid amount for '+tr.cells[1].textContent+'.');return;}
     if(!read(tr,'method_id')){notify('Select payment mode for '+tr.cells[1].textContent+'.');return;}
     if(!tr.dataset.token)tr.dataset.token=newToken();

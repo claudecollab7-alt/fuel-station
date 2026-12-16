@@ -34,11 +34,11 @@ $pageTitle = 'Update Reward Value';
     <form id="lrForm" autocomplete="off">
      <div class="mb-3">
       <label class="form-label fw-semibold" for="lrPetrol">Petrol Reward Value <span class="text-danger">*</span></label>
-      <input class="form-control" id="lrPetrol" name="petrol_points_per_litre" type="text" inputmode="decimal" pattern="(?:0|[1-9][0-9]{0,3})(?:\.[0-9]{1,3})?" placeholder="0.5" maxlength="8" required aria-describedby="lrUnit">
+      <input type="text" inputmode="decimal" data-validation="number" data-decimal-places="3" min="0" class="form-control" id="lrPetrol" name="petrol_points_per_litre" placeholder="0.5" maxlength="8" required aria-describedby="lrUnit">
      </div>
      <div class="mb-4">
       <label class="form-label fw-semibold" for="lrDiesel">Diesel Reward Value <span class="text-danger">*</span></label>
-      <input class="form-control" id="lrDiesel" name="diesel_points_per_litre" type="text" inputmode="decimal" pattern="(?:0|[1-9][0-9]{0,3})(?:\.[0-9]{1,3})?" placeholder="0.25" maxlength="8" required aria-describedby="lrUnit">
+      <input type="text" inputmode="decimal" data-validation="number" data-decimal-places="3" min="0" class="form-control" id="lrDiesel" name="diesel_points_per_litre" placeholder="0.25" maxlength="8" required aria-describedby="lrUnit">
      </div>
      <div class="text-center">
       <button type="submit" id="lrSave" class="btn btn-success" disabled><i data-lucide="check"></i> UPDATE</button>
@@ -62,8 +62,8 @@ $pageTitle = 'Update Reward Value';
   try{
    const r=await App.api('api/loyalty-rewards.php');
    const d=r.data||{}, settings=d.settings||{};
-   E('lrPetrol').value=String(settings.petrol_points_per_litre??'0.000');
-   E('lrDiesel').value=String(settings.diesel_points_per_litre??'0.000');
+   E('lrPetrol').value=settings.petrol_points_per_litre==null?'':String(settings.petrol_points_per_litre);
+   E('lrDiesel').value=settings.diesel_points_per_litre==null?'':String(settings.diesel_points_per_litre);
    canUpdate=(d.allowed_actions||[]).map(Number).includes(3);
    refreshButton();
   }catch(error){setError(error?.message||'Unable to load reward settings.');}

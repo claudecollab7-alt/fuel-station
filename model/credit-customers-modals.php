@@ -36,7 +36,7 @@ declare(strict_types=1);
         <div class="col"><label for="ccPayTime" class="form-label">Time *</label><input id="ccPayTime" type="time" class="form-control" required></div>
         <div class="col"><label for="ccPayMethod" class="form-label">Payment Mode *</label><select id="ccPayMethod" class="form-select" required><option value="">Select Mode</option></select></div>
         <div class="col-12" id="ccDenomWrap" hidden><details><summary class="fw-semibold">Currency denominations (optional)</summary><div id="ccDenomGrid" class="d-flex flex-wrap gap-2 py-2"></div><div class="small" id="ccDenomTotal"></div></details></div><div class="col"><label for="ccPayAmount" class="form-label">Amount *</label>
-          <input id="ccPayAmount" type="text" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" class="form-control" placeholder="0.00" required></div>
+          <input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" id="ccPayAmount" class="form-control" placeholder="0.00" required></div>
         <div class="col"><label for="ccPayReference" class="form-label">Reference Number</label>
           <input id="ccPayReference" type="text" maxlength="100" class="form-control" autocomplete="off"></div>
         <div class="col"><label for="ccPayEmployee" class="form-label">Received By *</label>
@@ -79,8 +79,8 @@ declare(strict_types=1);
         <div class="col"><label for="ccEditMobile" class="form-label">Mobile</label><input id="ccEditMobile" class="form-control" maxlength="20" autocomplete="off"></div>
         <div class="col"><label for="ccEditType" class="form-label">Customer Type</label><select id="ccEditType" class="form-select"></select></div>
         <div class="col"><label for="ccEditCycle" class="form-label">Billing Cycle</label><select id="ccEditCycle" class="form-select"></select></div>
-        <div class="col"><label for="ccEditLimit" class="form-label">Credit Limit (₹)</label><input id="ccEditLimit" type="text" inputmode="decimal" class="form-control" required></div>
-        <div class="col"><label for="ccEditDays" class="form-label">Credit Days</label><input id="ccEditDays" type="text" inputmode="numeric" class="form-control" required></div>
+        <div class="col"><label for="ccEditLimit" class="form-label">Credit Limit (₹)</label><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" placeholder="0" id="ccEditLimit" class="form-control"></div>
+        <div class="col"><label for="ccEditDays" class="form-label">Credit Days</label><input type="text" inputmode="numeric" data-validation="number" data-decimal-places="0" min="0" placeholder="0" id="ccEditDays" class="form-control"></div>
         <div class="col"><label for="ccEditStatus" class="form-label">Status</label><select id="ccEditStatus" class="form-select"><option value="1">Active</option><option value="0">Inactive</option></select></div>
       </div>
     </div><div class="modal-footer">

@@ -153,7 +153,7 @@ document.addEventListener('DOMContentLoaded',function(){
    const number=document.createElement('td');number.textContent=String(i+1);
    const name=document.createElement('td');name.textContent=p.name;
    const cell=document.createElement('td');const input=document.createElement('input');
-   input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min='0';input.step='0.001';input.inputMode='decimal';input.className='form-control';
+   input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min='0';input.step='0.001';input.placeholder='0';input.className='form-control';
    input.setAttribute('aria-label','Opening quantity for '+p.name);
    input.value=draft.has(p.ref)?draft.get(p.ref):'';
    input.addEventListener('input',()=>{if(input.value.trim()==='')draft.delete(p.ref);else draft.set(p.ref,input.value.trim());});

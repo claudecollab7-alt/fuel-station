@@ -130,7 +130,7 @@ document.addEventListener('DOMContentLoaded',function(){
    else{input.setCustomValidity('');draft.set(ref,raw);}
    drawLine(ref);renderTotals();
  });
- E('inspectionTable').addEventListener('change',event=>{let inp=event.target.closest('[data-count-ref]');if(inp&&inp.validationMessage)inp.reportValidity();});
+ E('inspectionTable').addEventListener('change',event=>{let inp=event.target.closest('[data-count-ref]');if(inp)window.Validation?.checkNumbers?.(inp);});
  async function loadItems(){
    note('');let r=await App.api(API+'?view=items&location='+encodeURIComponent(E('inspectionLocation').value));
    products=r.data.items||[];allowed=(r.data.allowed_actions||[]).map(Number);
