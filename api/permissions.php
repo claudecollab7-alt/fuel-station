@@ -78,6 +78,25 @@ function rp_snapshot(PDO $pdo, array $user, array $role, bool $lock = false): ar
             'selected_action_ids' => array_values(array_intersect($selected, $available)),
         ];
     }
+    // Keep the cashier duty section menus together, directly under Cashiers On Duty,
+    // instead of scattering them by sort order among unrelated pages.
+    $dutyParent = null;
+    $dutyChildren = [];
+    foreach ($menus as $menuId => $row) {
+        if ($row['menu_path'] === DUTY_MENU_ON_DUTY) $dutyParent = $menuId;
+        elseif (in_array($row['menu_path'], duty_admin_menu_paths(), true)) $dutyChildren[$menuId] = $row;
+    }
+    if ($dutyParent !== null && $dutyChildren) {
+        $ordered = [];
+        foreach ($menus as $menuId => $row) {
+            if (isset($dutyChildren[$menuId])) continue;
+            $ordered[$menuId] = $row;
+            if ($menuId === $dutyParent) {
+                foreach ($dutyChildren as $childId => $child) $ordered[$childId] = $child;
+            }
+        }
+        $menus = $ordered;
+    }
     // Include the full persisted permission snapshot, including hidden grants, in the revision.
     $revision = hash('sha256', json_encode([$role, $saved, $menus], JSON_THROW_ON_ERROR));
     return ['saved' => $saved, 'menus' => $menus, 'revision' => $revision];

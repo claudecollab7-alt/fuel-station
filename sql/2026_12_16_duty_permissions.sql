@@ -26,13 +26,13 @@ INSERT INTO `menus`
 SELECT p.`id`, s.`menu_name`, s.`menu_path`, 0, p.`id`, 'users-round', NULL, s.`actions`, s.`sort_order`, 1, NOW(), NOW()
 FROM `menus` p
 JOIN (
-  SELECT 'Closing - Duty Header'          AS `menu_name`, 'cashier-shift-closing.php?section=header'           AS `menu_path`, '1,3,7,9,10,12,13,55,56' AS `actions`, 31 AS `sort_order`
-  UNION ALL SELECT 'Closing - Readings',            'cashier-shift-closing.php?section=readings',         '1,3',       32
-  UNION ALL SELECT 'Closing - Cash Handover',       'cashier-shift-closing.php?section=cash-handover',    '1,2,3,4',   33
-  UNION ALL SELECT 'Closing - Office Amount Given', 'cashier-shift-closing.php?section=office-given',     '1,2,3,4',   34
-  UNION ALL SELECT 'Closing - Advance Returned',    'cashier-shift-closing.php?section=advance-returned', '1,2,3,4',   35
-  UNION ALL SELECT 'Closing - Cashier Expenses',    'cashier-shift-closing.php?section=expenses',         '1,2,3,4',   36
-  UNION ALL SELECT 'Closing - Payment Tenders',     'cashier-shift-closing.php?section=tenders',          '1,2,3,4',   37
+  SELECT 'Shift Closing - Duty Header'          AS `menu_name`, 'cashier-shift-closing.php?section=header'           AS `menu_path`, '1,3,7,9,10,12,13,55,56' AS `actions`, 31 AS `sort_order`
+  UNION ALL SELECT 'Shift Closing - Readings',            'cashier-shift-closing.php?section=readings',         '1,3',       32
+  UNION ALL SELECT 'Shift Closing - Cash Handover',       'cashier-shift-closing.php?section=cash-handover',    '1,2,3,4',   33
+  UNION ALL SELECT 'Shift Closing - Office Amount Given', 'cashier-shift-closing.php?section=office-given',     '1,2,3,4',   34
+  UNION ALL SELECT 'Shift Closing - Advance Returned',    'cashier-shift-closing.php?section=advance-returned', '1,2,3,4',   35
+  UNION ALL SELECT 'Shift Closing - Cashier Expenses',    'cashier-shift-closing.php?section=expenses',         '1,2,3,4',   36
+  UNION ALL SELECT 'Shift Closing - Payment Tenders',     'cashier-shift-closing.php?section=tenders',          '1,2,3,4',   37
   UNION ALL SELECT 'Duty History',                  'cashier-duty-history.php',                           '1,9,45',    38
 ) s
 WHERE p.`menu_path` = 'cashiers-on-duty.php'
