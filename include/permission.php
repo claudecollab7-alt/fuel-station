@@ -68,6 +68,45 @@ const ACTION_MANAGE_APP_SETTINGS = 51;
 const ACTION_MANAGE_ROLES = 52;
 const ACTION_MANAGE_PERMISSIONS = 53;
 const ACTION_MANAGE_MENUS = 54;
+const ACTION_CHANGE_DUTY_DETAILS = 55;
+const ACTION_LINK_TRANSACTION = 56;
+/** Highest built-in action ID (rows 1..this are the core action master). */
+const ACTION_LAST_CORE = 56;
+
+/**
+ * Cashier duty / shift closing / duty history are split into small hidden
+ * menus so every section has its own View / Create / Update / Delete grant.
+ * Branch administrator (role_type 1) always receives every action these menus
+ * offer, including actions added later, as long as the branch plan contains
+ * the menu. Roles created by the tenant receive only what is ticked.
+ */
+const DUTY_MENU_ON_DUTY = 'cashiers-on-duty.php';
+const DUTY_MENU_HEADER = 'cashier-shift-closing.php?section=header';
+const DUTY_MENU_READINGS = 'cashier-shift-closing.php?section=readings';
+const DUTY_MENU_CASH_HANDOVER = 'cashier-shift-closing.php?section=cash-handover';
+const DUTY_MENU_OFFICE_GIVEN = 'cashier-shift-closing.php?section=office-given';
+const DUTY_MENU_ADVANCE_RETURNED = 'cashier-shift-closing.php?section=advance-returned';
+const DUTY_MENU_EXPENSES = 'cashier-shift-closing.php?section=expenses';
+const DUTY_MENU_TENDERS = 'cashier-shift-closing.php?section=tenders';
+const DUTY_MENU_HISTORY = 'cashier-duty-history.php';
+
+function duty_admin_menu_paths(): array
+{
+    return [
+        DUTY_MENU_ON_DUTY, DUTY_MENU_HEADER, DUTY_MENU_READINGS, DUTY_MENU_CASH_HANDOVER,
+        DUTY_MENU_OFFICE_GIVEN, DUTY_MENU_ADVANCE_RETURNED, DUTY_MENU_EXPENSES,
+        DUTY_MENU_TENDERS, DUTY_MENU_HISTORY,
+    ];
+}
+
+/** Effective actions of another menu for the logged-in user (empty when the menu is missing). */
+function user_menu_actions(array $user, string $menuPath): array
+{
+    $stmt = db()->prepare('SELECT * FROM menus WHERE menu_path = :path AND status = 1 LIMIT 1');
+    $stmt->execute([':path' => $menuPath]);
+    $menu = $stmt->fetch();
+    return $menu ? effective_actions_for_menu($user, $menu) : [];
+}
 
 function action_group_names(): array
 {
@@ -143,6 +182,8 @@ function default_permission_actions(): array
         52 => ['Manage Roles', 'Manage system, plan or company roles.', 11],
         53 => ['Manage Permissions', 'Assign or change role permissions.', 11],
         54 => ['Manage Menus', 'Manage sidebar and menu configuration.', 11],
+        55 => ['Change Duty Details', 'Change the cashier, working date or shift of a cashier duty.', 3],
+        56 => ['Link Transaction', 'Link an existing transaction to a cashier duty.', 3],
     ];
 }
 
@@ -173,9 +214,9 @@ function ensure_permission_action_master(): void
         return;
     }
     $count = (int) db()->query(
-        'SELECT COUNT(*) FROM permission_actions WHERE id BETWEEN 1 AND ' . ACTION_MANAGE_MENUS
+        'SELECT COUNT(*) FROM permission_actions WHERE id BETWEEN 1 AND ' . ACTION_LAST_CORE
     )->fetchColumn();
-    if ($count < ACTION_MANAGE_MENUS) {
+    if ($count < ACTION_LAST_CORE) {
         ensure_default_permission_actions(db());
     }
     $checked = true;
@@ -206,7 +247,7 @@ function permission_actions_list(bool $activeOnly = true): array
         $row['sort_order'] = (int) $row['sort_order'];
         $row['status'] = (int) $row['status'];
         $row['group_name'] = $groups[$row['group_id']] ?? ('Group ' . $row['group_id']);
-        $row['is_core'] = (int) $row['id'] <= ACTION_MANAGE_MENUS;
+        $row['is_core'] = (int) $row['id'] <= ACTION_LAST_CORE;
     }
     unset($row);
     $cache[$cacheKey] = $rows;
@@ -370,6 +411,18 @@ function subscription_filter_actions(array $user, array $menu, array $actions): 
     if (is_array($sub['custom_permissions'] ?? null)) {
         $menuKey = (string) (int) $menu['id'];
         $allowed = normalize_csv_ids($sub['custom_permissions'][$menuKey] ?? []);
+        $path = (string) ($menu['menu_path'] ?? '');
+        if (!isset($sub['custom_permissions'][$menuKey]) && $path !== DUTY_MENU_ON_DUTY
+            && in_array($path, duty_admin_menu_paths(), true)) {
+            // Duty section menus were added after older custom plans were saved:
+            // follow the parent Cashiers On Duty entry instead of denying everything.
+            $parent = db()->prepare('SELECT id FROM menus WHERE menu_path = :path LIMIT 1');
+            $parent->execute([':path' => DUTY_MENU_ON_DUTY]);
+            $parentKey = (string) (int) $parent->fetchColumn();
+            if (in_array(ACTION_VIEW, normalize_csv_ids($sub['custom_permissions'][$parentKey] ?? []), true)) {
+                $allowed = $actions;
+            }
+        }
         $actions = array_values(array_intersect($actions, $allowed));
     }
     return $actions;
@@ -491,6 +544,13 @@ function effective_actions_for_menu(array $user, array $menu): array
     ));
     $roleActions = role_menu_actions((int) $user['role_id'], (int) $menu['id']);
     $effective = array_values(array_intersect($available, $roleActions));
+
+    // Branch administrator: every action of the cashier duty menus, as long as
+    // the branch plan role contains the menu (the admin's role is the plan role).
+    if ((int) $user['role_type'] === 1 && $roleActions !== []
+        && in_array((string) ($menu['menu_path'] ?? ''), duty_admin_menu_paths(), true)) {
+        $effective = $available;
+    }
 
     if ((int) $user['role_type'] === 3) {
         if (empty($user['branch_plan_role_id'])) {

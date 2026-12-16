@@ -303,8 +303,10 @@ function renderDay(data){
    const tdTime=make('td');tdTime.append(make('div','','Start: '+fmtDate(String(item.started_at).slice(0,10))+' '+fmtTime(item.started_at)),make('div','small text-muted',item.ended_at?'End: '+fmtDate(String(item.ended_at).slice(0,10))+' '+fmtTime(item.ended_at):'Still open'));
    const tdActions=make('td');const wrap=make('div','dh-actions');
    const permissions=(data.allowed_actions||[]).map(Number);
-   const canEditOpen=item.status==='On Duty' && [1,3].every(a=>permissions.includes(a));
-   const canEditClosed=item.status==='Completed' && item.finalized && [1,3,12,45].every(a=>permissions.includes(a));
+   // Edit Duty opens the closing page: needs Duty Header View + Update (ongoing) or Reverse + View History (reopen finished duty).
+   const closing=(data.closing_actions||[]).map(Number);
+   const canEditOpen=item.status==='On Duty' && [1,3].every(a=>closing.includes(a));
+   const canEditClosed=item.status==='Completed' && item.finalized && [1,13].every(a=>closing.includes(a)) && permissions.includes(45);
    const edit=action('Edit Duty','square-pen','edit',()=>{
      if(canEditClosed){openDetails(item.ref,true);return;}
      if(!canEditOpen)return;
@@ -312,9 +314,11 @@ function renderDay(data){
      location.href='cashier-shift-closing.php?shift_ref='+encodeURIComponent(item.ref);
    },!canEditOpen&&!canEditClosed);
    edit.title=canEditClosed?'Edit completed duty — reopen for correction':canEditOpen?'Edit ongoing duty':item.status==='Cancelled'?'Cancelled duties cannot be edited':item.status==='Completed'&&!item.finalized?'No finalized reconciliation. Review View Details.':'Missing permission to edit or reopen duty';
-   wrap.append(action('Print Summary','printer','summary',()=>printRecord(item.ref,false)),
-               action('Print Details','printer','detail',()=>printRecord(item.ref,true)),
-               action('View Details','eye','view',()=>openDetails(item.ref)),edit);
+   const canPrint=permissions.includes(9),canDetails=permissions.includes(45);
+   if(canPrint)wrap.append(action('Print Summary','printer','summary',()=>printRecord(item.ref,false)));
+   if(canPrint&&canDetails)wrap.append(action('Print Details','printer','detail',()=>printRecord(item.ref,true)));
+   if(canDetails)wrap.append(action('View Details','eye','view',()=>openDetails(item.ref)));
+   wrap.append(edit);
    tdActions.append(wrap);row.append(tdName,tdTime,tdActions);tbody.append(row);
   }
   table.append(tbody);const scroll=make('div','dh-table-scroll');scroll.append(table);group.append(scroll);root.append(group);
@@ -351,7 +355,7 @@ function showDetails(d,editMode=false){const b=el('dhDetailsBody');b.replaceChil
  if(d.finalized){b.append(make('h3','fs-6 mt-4','Amounts You Should Receive'),tableFor(['Particulars','Amount'],collectionReportRows(d)));b.append(make('h3','fs-6 mt-4','Declared Payment Methods'),tableFor(['Method','Amount'],(d.tenders||[]).map(t=>[t.name,fmtMoney(t.amount)])));if(d.cash_handovers!=null)b.append(make('p','small text-muted mt-2','Cash handovers (included in actual receipts): '+fmtMoney(d.cash_handovers)));if((d.credit_lines||[]).length)b.append(make('h3','fs-6 mt-4','Credit Sales'),tableFor(creditColumns,creditReportRows(d)));
  if((d.lube_lines||[]).length)b.append(make('h3','fs-6 mt-4','Lubricant Sales'),tableFor(['Product','Qty','Rate','Amount'],d.lube_lines.map(x=>[x.name,x.qty,fmtMoney(x.rate),fmtMoney(x.amount)])));
  if(d.notes)b.append(make('p','mt-3','Notes: '+d.notes));}
- if(d.finalized && [1,3,12,45].every(a=>(lastData?.allowed_actions||[]).map(Number).includes(a))){
+ if(d.finalized && [1,13].every(a=>(lastData?.closing_actions||[]).map(Number).includes(a)) && (lastData?.allowed_actions||[]).map(Number).includes(45)){
    const panel=make('div','border rounded p-3 mt-3');panel.append(make('h3','fs-6','Reopen Finalized Duty for Correction'));
    panel.append(make('p','small text-muted','Use only if the recorded duty is incorrect. Reopening temporarily removes the final reconciliation, preserves actual receipts and meter inputs, and requires End Duty again. Locked days, conflicting duties and inconsistent reconciliation records can prevent reopening. Subsequent meter readings must remain consistent.'));
    const reason=make('textarea','form-control mb-2');reason.placeholder='Reason for correction (5–255 characters)';reason.maxLength=255;reason.rows=2;panel.append(reason);

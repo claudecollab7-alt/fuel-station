@@ -300,6 +300,9 @@ if($method==='GET'){
       $date=cod_date($_GET['duty_date']??cod_day());
       $snapshot=cod_data($db,$branch,$company,false,$date);$snapshot['revision']=cod_revision($snapshot);
       $snapshot['allowed_actions']=array_map('intval',$access['actions']);
+      // Other duty pages are separate menus: show their links only when the user may open them.
+      $snapshot['closing_allowed']=in_array(ACTION_VIEW,user_menu_actions($access['user'],DUTY_MENU_HEADER),true);
+      $snapshot['history_allowed']=in_array(ACTION_VIEW,user_menu_actions($access['user'],DUTY_MENU_HISTORY),true);
       json_success('Cashier duty loaded.',$snapshot);
     }catch(Throwable $e){cod_error($e);}
 }

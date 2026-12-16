@@ -768,16 +768,53 @@ function csc_reopen_completed(PDO $db,array $access,int $branch,int $company,int
     $q->execute([$company,$branch,$actor,(int)$access['menu']['id'],ACTION_UPDATE,$id,json_encode(['shift'=>$shift,'guns'=>$guns,'closing'=>$closed,'reversed_declarations'=>$declarations],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),json_encode(['operation'=>'reopen_finalized_duty','status'=>1,'reason'=>$reason,'entered_at'=>duty_now(),'actual_receipts_preserved'=>true],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),request_ip()]);
     return ['shift_ref'=>encryptReference('employee-shift',$id),'duty_date'=>$shift['business_date']];
 }
+/** Hidden duty-section menu that owns each adjustment kind. */
+function csc_kind_menu(string $kind): ?string {
+    return ['cash_handover'=>DUTY_MENU_CASH_HANDOVER,'office_given'=>DUTY_MENU_OFFICE_GIVEN,'advance_returned'=>DUTY_MENU_ADVANCE_RETURNED,'cashier_expense'=>DUTY_MENU_EXPENSES][$kind]??null;
+}
+/** Server-side permission map: one section action per operation (admin gets all through the menu rules). */
+function csc_authorize(string $method,string $op,array $input): void {
+    if($method==='GET')return;
+    $need=static function(string $menu,int $action):void{require_permission($menu,$action);};
+    switch($op){
+        case 'save_draft':
+            $section=(string)($input['section']??'all');
+            if(!in_array($section,['all','readings','tenders','notes'],true))json_error('Unsupported save section.',422);
+            if($section==='all'){$need(DUTY_MENU_HEADER,ACTION_SAVE_DRAFT);}
+            if($section==='all'||$section==='readings')$need(DUTY_MENU_READINGS,ACTION_UPDATE);
+            if($section==='all'||$section==='tenders')$need(DUTY_MENU_TENDERS,ACTION_UPDATE);
+            if($section==='all'||$section==='notes')$need(DUTY_MENU_HEADER,ACTION_UPDATE);
+            return;
+        case 'add_adjustment':case 'add_adjustments_batch':
+            $entries=$op==='add_adjustment'?[$input]:($input['entries']??[]);
+            if(!is_array($entries))return;
+            foreach($entries as $entry){$menu=is_array($entry)?csc_kind_menu((string)($entry['kind']??'')):null;if($menu!==null)$need($menu,ACTION_CREATE);}
+            return;
+        case 'edit_cash_receipt':$need(DUTY_MENU_CASH_HANDOVER,ACTION_UPDATE);return;
+        case 'delete_cash_receipt':$need(DUTY_MENU_CASH_HANDOVER,ACTION_DELETE);return;
+        case 'correct_adjustment_date':
+            $menu=csc_kind_menu((string)($input['kind']??''));if($menu!==null)$need($menu,ACTION_UPDATE);return;
+        case 'correct_entry':
+            $menu=csc_kind_menu((string)($input['kind']??''));
+            // Credit slips, cash given, collections and lube lines keep their own module checks inside the operation.
+            if($menu!==null)$need($menu,($input['delete']??false)===true?ACTION_DELETE:ACTION_UPDATE);return;
+        case 'correct_tender':$need(DUTY_MENU_TENDERS,($input['delete']??false)===true?ACTION_DELETE:ACTION_UPDATE);return;
+        case 'link_source':$need(DUTY_MENU_HEADER,ACTION_LINK_TRANSACTION);return;
+        case 'edit_duty':case 'update_duty_details':$need(DUTY_MENU_HEADER,ACTION_CHANGE_DUTY_DETAILS);return;
+        case 'update_mobile':return; // employee-form.php Update is checked inside the operation.
+        case 'reopen_completed':$need(DUTY_MENU_HEADER,ACTION_REVERSE);$need(DUTY_MENU_HISTORY,ACTION_VIEW_HISTORY);return;
+        case 'preview_closing':case 'finalize':$need(DUTY_MENU_HEADER,ACTION_FINALIZE);return;
+    }
+}
 $method=request_method();$input=$method==='POST'?request_data():$_GET;$op=(string)($input['operation']??'detail');
-$action=$method==='GET'?ACTION_VIEW:match($op){'save_draft'=>ACTION_UPDATE,'add_adjustment'=>ACTION_UPDATE,'add_adjustments_batch'=>ACTION_UPDATE,'edit_cash_receipt'=>ACTION_UPDATE,'delete_cash_receipt'=>ACTION_UPDATE,'correct_entry'=>ACTION_UPDATE,'correct_adjustment_date'=>ACTION_UPDATE,'correct_tender'=>ACTION_UPDATE,'link_source'=>ACTION_UPDATE,'edit_duty'=>ACTION_UPDATE,'update_duty_details'=>ACTION_UPDATE,'update_mobile'=>ACTION_UPDATE,'reopen_completed'=>ACTION_FINALIZE,'preview_closing'=>ACTION_FINALIZE,'finalize'=>ACTION_FINALIZE,default=>0};
-if(!$action)json_error('Unsupported operation.',422);
-$access=require_permission('cashiers-on-duty.php',$action);
+if($method!=='GET'&&!in_array($op,['save_draft','add_adjustment','add_adjustments_batch','edit_cash_receipt','delete_cash_receipt','correct_entry','correct_adjustment_date','correct_tender','link_source','edit_duty','update_duty_details','update_mobile','reopen_completed','preview_closing','finalize'],true))json_error('Unsupported operation.',422);
+// The closing page itself needs View on the Duty Header section; every operation then needs its own section action.
+$access=require_permission(DUTY_MENU_HEADER,ACTION_VIEW);
+csc_authorize($method,$op,$input);
 try{
     $db=db();[$branch,$company]=csc_scope($db,$access['user']);$actor=(int)$access['user']['id'];
     $id=csc_shift_id($input);$methods=csc_methods($db,$company);
     if($method==='POST'&&$op==='reopen_completed'){
-        require_permission('cashiers-on-duty.php',ACTION_UPDATE);
-        require_permission('cashiers-on-duty.php',ACTION_VIEW_HISTORY);
         $db->beginTransaction();$lock=$db->prepare('SELECT id FROM branches WHERE id=? FOR UPDATE');$lock->execute([$branch]);$lock->fetchColumn();
         $result=csc_reopen_completed($db,$access,$branch,$company,$id,$input,$methods);
         $db->commit();json_success('Duty reopened for correction. Actual receipts are preserved. Review the actual dates, readings and amounts, then End Duty again.',$result);
@@ -800,7 +837,10 @@ try{
         $detail['retime_editable']=false;if($mayEdit){try{csc_retime_allowed($db,$id);$detail['retime_editable']=true;}catch(RuntimeException $e){$detail['retime_reason']=$e->getMessage();}}
         $formMenu=$db->prepare('SELECT * FROM menus WHERE menu_path=? AND status=1 LIMIT 1');$formMenu->execute(['employee-form.php']);$formRow=$formMenu->fetch(PDO::FETCH_ASSOC);
         $detail['can_edit_mobile']=$formRow && in_array(ACTION_UPDATE,effective_actions_for_menu($access['user'],$formRow),true);
-        $detail['allowed_actions']=array_map('intval',$access['actions']);json_success('Shift details loaded.',$detail);
+        $detail['allowed_actions']=array_map('intval',$access['actions']);
+        $detail['section_actions']=[];
+        foreach(['header'=>DUTY_MENU_HEADER,'readings'=>DUTY_MENU_READINGS,'cash_handover'=>DUTY_MENU_CASH_HANDOVER,'office_given'=>DUTY_MENU_OFFICE_GIVEN,'advance_returned'=>DUTY_MENU_ADVANCE_RETURNED,'cashier_expense'=>DUTY_MENU_EXPENSES,'tenders'=>DUTY_MENU_TENDERS,'history'=>DUTY_MENU_HISTORY] as $key=>$path)$detail['section_actions'][$key]=array_map('intval',user_menu_actions($access['user'],$path));
+        json_success('Shift details loaded.',$detail);
     }
     // Read-only server preview using the same engine as final posting.
     if($op==='preview_closing'){
@@ -1089,15 +1129,24 @@ try{
         $db->commit();json_success($delete?'Entry deleted/reversed.':'Entry updated.');
     }
     if($op==='save_draft'){
+        $section=(string)($input['section']??'all');$saveReadings=in_array($section,['all','readings'],true);$saveTenders=in_array($section,['all','tenders'],true);$saveNotes=in_array($section,['all','notes'],true);
         $input=csc_header_closing_input($shift,$workingDate,$input);
         $draftDate=$input['closing_date'];csc_require_working_date($shift,$draftDate);
         $draftEnd=$draftDate.' '.$input['closing_time'];
         // Draft readings can be saved before scheduled closing; final posting cannot.
         $guns=csc_guns($db,$id,$branch,$draftEnd<=duty_now()?$draftEnd:null);[$readings,$tenders,$note]=csc_inputs($input['readings']??[],$input['tenders']??[],$input['notes']??'',$guns,$methods);
         $tenders=csc_cash_tenders($tenders,$methods,csc_cash_received($db,$id));
-        $draft=csc_saved($db,$id);$draft['readings']=$readings;$draft['tenders']=$tenders;$draft['notes']=$note;
-        if(!empty($input['closing_date'])){$draft['closing_date']=$draftDate;$draft['closing_time']=$input['closing_time']??'';if($draft['closing_date']<$shift['business_date'])csc_bad('Closing date cannot be before duty date.');/* canonical period already validated above; future end is allowed for drafts only */;}
-        $draft['tender_details']=csc_tender_details($db,$input['tender_details']??$draft['tender_details']??[],$methods,$branch,$tenders);
+        $draft=csc_saved($db,$id);if($saveReadings)$draft['readings']=$readings;if($saveTenders)$draft['tenders']=$tenders;if($saveNotes)$draft['notes']=$note;
+        if($saveReadings&&!empty($input['closing_date'])){$draft['closing_date']=$draftDate;$draft['closing_time']=$input['closing_time']??'';if($draft['closing_date']<$shift['business_date'])csc_bad('Closing date cannot be before duty date.');/* canonical period already validated above; future end is allowed for drafts only */;}
+        if($saveTenders){
+            $newDetails=csc_tender_details($db,$input['tender_details']??$draft['tender_details']??[],$methods,$branch,$tenders);
+            $countRows=static fn($d)=>array_sum(array_map(static fn($r)=>is_array($r)?count($r):0,is_array($d)?$d:[]));
+            $before=$countRows($draft['tender_details']??[]);$after=$countRows($newDetails);
+            // Rows added need Create, rows removed need Delete on the Payment Tenders section.
+            if($after>$before)require_permission(DUTY_MENU_TENDERS,ACTION_CREATE);
+            if($after<$before)require_permission(DUTY_MENU_TENDERS,ACTION_DELETE);
+            $draft['tender_details']=$newDetails;
+        }
         csc_store_draft($db,$id,$draft,$actor);$db->commit();json_success('Closing draft saved.');
     }
     if($op==='add_adjustment' || $op==='add_adjustments_batch'){

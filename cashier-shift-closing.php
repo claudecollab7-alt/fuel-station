@@ -368,7 +368,7 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
  <button class="btn sc-green" id="scDownloadDuty" type="button"><i data-lucide="download"></i> Download Duty Sheet</button>
  <button class="btn sc-green" id="scDownloadCredit" type="button"><i data-lucide="download"></i> Download Credits Sheet</button>
  <button class="btn sc-green" id="scDownloadLube" type="button"><i data-lucide="download"></i> Download Lubes Sheet</button>
- <button class="btn btn-outline-secondary" type="button" onclick="window.print()"><i data-lucide="printer"></i> Print</button>
+ <button id="scPrint" class="btn btn-outline-secondary" type="button" onclick="window.print()"><i data-lucide="printer"></i> Print</button>
 </div>
 
 <!-- Editable cashier header: select a value, then confirm before changing shift custody. -->
@@ -554,7 +554,7 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
 (function(){'use strict';
  const $=id=>document.getElementById(id),money=v=>'₹ '+(Number(v)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
  const pic=name=>'assets/img/shift/'+name+'.webp',ic=()=>window.lucide?.createIcons();
- const state={testingAllocations:{},headerField:null,headerPending:null,headerEditable:false,data:null,allowed:[],adjustKind:'',busy:false,adjustToken:'',lubeToken:'',creditToken:'',master:null,rateData:null,denomTarget:null,cashRows:[],expenseTokens:{},tenderDetails:{},selectedMethod:null};
+ const state={testingAllocations:{},headerField:null,headerPending:null,headerEditable:false,data:null,allowed:[],sections:{},adjustKind:'',busy:false,adjustToken:'',lubeToken:'',creditToken:'',master:null,rateData:null,denomTarget:null,cashRows:[],expenseTokens:{},tenderDetails:{},selectedMethod:null};
  const ref=new URLSearchParams(location.search).get('shift_ref')||'';
  let closingErrorToast=null,closingErrorText='';
  const notice=(txt,type='danger')=>{const n=$('scAlert');n.textContent=txt;n.hidden=!txt;n.className='alert alert-'+type;
@@ -570,9 +570,14 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
  const modal=id=>bootstrap.Modal.getOrCreateInstance($(id));
  const api=(op,data={})=>{const date=AppRuntime.workingDate();if(!state.data||state.data.working_date!==date)return Promise.reject(new Error('Working Date changed. Open the duty again from Cashiers On Duty.'));return App.api('api/cashier-shift-closing.php',{method:'POST',body:{operation:op,shift_ref:ref,...data,working_date:date}});};
  const sum=(o={})=>Object.values(o).reduce((a,v)=>a+Number(v||0),0);
- const edit=()=>state.allowed.includes(3) && state.data?.shift?.status===1;
- const finalPerm=()=>state.allowed.includes(12)&&state.data?.shift?.status===1;
- function setBusy(v){state.busy=!!v;document.querySelectorAll('.shift-close-page button').forEach(b=>{if(b.id==='scReload')b.disabled=v;else if(b.id==='scEndDuty')b.disabled=v||!finalPerm();else if(b.id.startsWith('scSave')||b.dataset.adjust)b.disabled=v||!edit();else if(b.dataset.masterPermission)b.disabled=v||!((state.master?.allowed_actions||[]).map(Number).includes(Number(b.dataset.masterPermission)));else b.disabled=v;});}
+ // Permissions come from the server per section (hidden duty menus). The API enforces the same actions.
+ const open=()=>state.data?.shift?.status===1;
+ const can=(section,action)=>open()&&(state.sections[section]||[]).includes(action);
+ const edit=()=>can('header',3);
+ const finalPerm=()=>can('header',12);
+ const KIND_SEC={cash_handover:'cash_handover',office_given:'office_given',advance_returned:'advance_returned',cashier_expense:'cashier_expense'};
+ const canTender=()=>can('tenders',2)||can('tenders',3)||can('tenders',4);
+ function setBusy(v){state.busy=!!v;document.querySelectorAll('.shift-close-page button').forEach(b=>{if(b.id==='scReload')b.disabled=v;else if(b.id==='scEndDuty')b.disabled=v||!finalPerm();else if(b.dataset.adjust)b.disabled=v||!can(KIND_SEC[b.dataset.adjust],2);else if(b.id==='scSaveReadings')b.disabled=v||!can('readings',3);else if(b.id==='scSaveDraft')b.disabled=v||!can('header',10);else if(b.id.startsWith('scSave'))b.disabled=v||!open();else if(b.dataset.masterPermission)b.disabled=v||!((state.master?.allowed_actions||[]).map(Number).includes(Number(b.dataset.masterPermission)));else b.disabled=v;});}
  function option(select,labels){select.replaceChildren();for(const [title,id] of labels)select.add(new Option(title,id));}
 
  // PHP serializes an empty associative array as []; method IDs must stay object keys.
@@ -616,9 +621,9 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
      field('amount','number',entry.amount||'',{min:'0',step:'.01'});
      field('notes','text',entry.notes||'',{maxLength:255});
    }
-   for(const el of fields){el.disabled=!edit();el.addEventListener('input',()=>updateMethodTotal(code));}
+   for(const el of fields){el.disabled=!can('tenders',3);el.addEventListener('input',()=>updateMethodTotal(code));}
    if(code!=='UPI'&&code!=='CARD'){
-     const td=mk('td');const del=mk('button','btn btn-outline-danger btn-sm sc-method-delete','×');del.type='button';del.disabled=!edit();del.title='Remove row';del.addEventListener('click',()=>{tr.remove();renumberMethodRows(code);updateMethodTotal(code);});td.append(del);tr.append(td);
+     const td=mk('td');const del=mk('button','btn btn-outline-danger btn-sm sc-method-delete','×');del.type='button';del.disabled=!can('tenders',4);del.title='Remove row';del.addEventListener('click',()=>{tr.remove();renumberMethodRows(code);updateMethodTotal(code);});td.append(del);tr.append(td);
    }
  }
  function methodColumns(code){
@@ -651,8 +656,8 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
      if(!providers.length&&!saved.length){const tr=mk('tr'),td=mk('td','text-muted',code==='UPI'?'Configure wallets in Wallet Master.':'Configure EDC machines in Bunk Master.');td.colSpan=cols.length;tr.append(td);body.append(tr);}
    }else if(saved.length){saved.forEach(entry=>addMethodEntry(code,entry));}
    else addMethodEntry(code);
-   form.querySelector('.sc-method-add').hidden=!edit()||['UPI','CARD'].includes(code);
-   form.querySelector('.sc-method-save').hidden=!edit();
+   form.querySelector('.sc-method-add').hidden=!can('tenders',2)||['UPI','CARD'].includes(code);
+   form.querySelector('.sc-method-save').hidden=!canTender();
    renderMethodHistory(code);
    updateMethodTotal(code);refreshModalContext();modal('sc'+code.charAt(0)+code.slice(1).toLowerCase()+'Modal').show();
  }
@@ -680,15 +685,15 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
      const vals=code==='UPI'||code==='CARD'?[i+1,provider?.name||get('provider_name'),money(entry.amount),get('slips'),get('notes')]:
        code==='CHEQUE'?[i+1,get('party'),get('bank'),get('reference'),money(entry.amount),get('date'),get('notes')]:
        [i+1,get('bank'),get('reference'),money(entry.amount),get('notes')];
-     vals.forEach(v=>tr.append(mk('td','',v)));const amountCell=tr.children[code==='UPI'||code==='CARD'?2:code==='CHEQUE'?4:3];attachCorrection(tr,amountCell,entry.amount,(del,amount)=>correctTender(method,i,entry,del,amount),2);body.append(tr);
+     vals.forEach(v=>tr.append(mk('td','',v)));const amountCell=tr.children[code==='UPI'||code==='CARD'?2:code==='CHEQUE'?4:3];attachCorrection(tr,amountCell,entry.amount,(del,amount)=>correctTender(method,i,entry,del,amount),2,'amount','tenders');body.append(tr);
    }
    // Empty history has just the table headers; no unnecessary filler row.
  }
- async function saveMethod(e){e.preventDefault();const code=e.currentTarget.dataset.paymentCode;const method=methodFor(code);if(!edit()||!method)return;
+ async function saveMethod(e){e.preventDefault();const code=e.currentTarget.dataset.paymentCode;const method=methodFor(code);if(!canTender()||!method)return;
    let rows;try{rows=methodRows(code);}catch(err){notice(err.message);return;}
    const prev=state.tenderDetails[String(method.id)];const input=tenderInput(method.id);const previousAmount=input.value;
    state.tenderDetails[String(method.id)]=rows;input.value=rows.reduce((a,r)=>a+Number(r.amount),0).toFixed(2);
-   recalc();if(await saveDraft()){
+   recalc();if(await saveDraft('tenders')){
      modal('sc'+code.charAt(0)+code.slice(1).toLowerCase()+'Modal').hide();renderMethodHistory(code);tenderSummary();
    }else{if(prev===undefined)delete state.tenderDetails[String(method.id)];else state.tenderDetails[String(method.id)]=prev;input.value=previousAmount;recalc();}
  }
@@ -724,16 +729,16 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
  }
  function csResize(count){count=Math.max(1,Math.min(50,Number(count)||10));let rows=csRows();const min=rows.reduce((n,r,i)=>csFilled(r)?i+1:n,0);if(count<min){csMessage('Filled rows are retained. Clear them before reducing the number of lines.','warning');count=min;}while(rows.length>count)rows.pop().remove();while(rows.length<count)rows.push(csNewRow());const select=$('scCsCount');if(![...select.options].some(o=>Number(o.value)===count))select.add(new Option(String(count),String(count)));select.value=String(count);csApplyDisabled();csTotals();}
  async function csLoadOptions(){const date=AppRuntime.workingDate();const res=await App.api('api/credit-slips.php?view=options&date='+encodeURIComponent(date)+'&shift_ref='+encodeURIComponent(ref));if(!state.data||state.data.working_date!==date||AppRuntime.workingDate()!==date||res.data.business_date!==date)throw Error('Working Date changed. Open the duty again.');if(!(res.data.allowed_actions||[]).map(Number).includes(11))throw Error('Credit Slips Post permission is required.');state.csOptions=res.data;}
- async function openCreditSales(){if(!state.data)return;renderCreditHistory();refreshModalContext();$('scCreditSalesModal').querySelector('.sc-duty-date').textContent='Working Date: '+state.data.working_date;$('scCsEntry').hidden=true;$('scSaveCreditBatch').hidden=true;csMessage('');modal('scCreditSalesModal').show();if(!edit()||!state.data.header_editable)return;
+ async function openCreditSales(){if(!state.data)return;renderCreditHistory();refreshModalContext();$('scCreditSalesModal').querySelector('.sc-duty-date').textContent='Working Date: '+state.data.working_date;$('scCsEntry').hidden=true;$('scSaveCreditBatch').hidden=true;csMessage('');modal('scCreditSalesModal').show();if(!open()||!state.data.header_editable)return;
    setBusy(true);try{await csLoadOptions();if(!csAssignments().length)throw Error('No available assigned guns for this Working Date.');$('scCsEntry').hidden=false;$('scSaveCreditBatch').hidden=false;if(state.csDate===state.data.working_date&&csRows().length){csRows().forEach(tr=>{csRefreshCustomers(tr);csUpdateRate(tr);});csApplyDisabled();csTotals();}else{$('scCsRows').replaceChildren();$('scCsSearch').value='';$('scCsCount').value='10';document.querySelectorAll('.sc-cs-disable-check').forEach(c=>c.checked=false);csCloseCustomer(false);$('scCsCustomerForm').reset();csResize(10);}state.csDate=state.data.working_date;}catch(e){csMessage(e.message||'Unable to load credit entry options.');}finally{setBusy(false);}}
  function csCustomerAlert(message,type='danger'){const n=$('scCsCustomerAlert');n.hidden=!message;n.className='alert alert-'+type+' sc-cs-error';n.textContent=message||'';}
  function csCustomerInputs(){return [...$('scCsCustomerForm').querySelectorAll('.sc-customer-name')];}
  function csCustomerBackground(){return [...$('scCsCustomerPopup').parentElement.children].filter(n=>n!==$('scCsCustomerPopup'));}
- function csOpenCustomer(){if(!edit()||!state.data?.header_editable||state.busy)return;csCustomerAlert('');$('scCsCustomerPopup').hidden=false;for(const n of csCustomerBackground())n.inert=true;csCustomerInputs()[0].focus();}
+ function csOpenCustomer(){if(!open()||!state.data?.header_editable||state.busy)return;csCustomerAlert('');$('scCsCustomerPopup').hidden=false;for(const n of csCustomerBackground())n.inert=true;csCustomerInputs()[0].focus();}
  function csCloseCustomer(restoreFocus=true){const popup=$('scCsCustomerPopup');if(popup.hidden)return;popup.hidden=true;for(const n of csCustomerBackground())n.inert=false;csCustomerAlert('');if(restoreFocus&&$('scCreditSalesModal').classList.contains('show'))$('scCsAddCustomer').focus();}
  function csCustomerKey(e){if($('scCsCustomerPopup').hidden)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!state.busy)csCloseCustomer();return;}if(e.key==='Tab'){const nodes=[...$('scCsCustomerForm').querySelectorAll('button:not(:disabled), input:not(:disabled)')];if(!nodes.length){e.preventDefault();return;}const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}}
  async function csAddCustomer(e){
-   e.preventDefault();if(!edit()||!state.data?.header_editable||state.busy)return;
+   e.preventDefault();if(!open()||!state.data?.header_editable||state.busy)return;
    if(state.data.working_date!==AppRuntime.workingDate()){csCustomerAlert('Working Date changed. Reopen the duty.');return;}
    const rows=[],seen=new Set();for(const input of csCustomerInputs()){const name=input.value.trim().replace(/\s+/g,' ');if(!name)continue;const key=name.toLowerCase();if(seen.has(key)){csCustomerAlert('Duplicate customer name: '+name);input.focus();return;}seen.add(key);rows.push({name});}
    if(!rows.length){csCustomerAlert('Enter at least one customer name.');csCustomerInputs()[0].focus();return;}
@@ -744,7 +749,7 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
    }catch(err){if(saved){csCloseCustomer(false);csMessage('Customers were saved, but the list could not be refreshed. Close and reopen Credit Sales before entering more slips.','warning');}else{csCustomerAlert(err.message||'Unable to add customers.');}}
    finally{csCustomerInputs().forEach(n=>n.readOnly=false);setBusy(false);if($('scCsCustomerPopup').hidden)$('scCsAddCustomer').focus();}
  }
- async function csSaveBatch(){if(!edit()||!state.data?.header_editable||state.busy||!state.csOptions)return;const rows=[];try{for(const [i,tr] of csRows().entries()){if(!csFilled(tr))continue;const v=k=>csField(tr,k).value.trim(),r=csRate(tr),n=i+1;if(!v('customer'))throw Error('Row '+n+': select customer.');if(v('cash')&&!/^\d+(?:\.\d{1,2})?$/.test(v('cash')))throw Error('Row '+n+': invalid Cash Given.');
+ async function csSaveBatch(){if(!open()||!state.data?.header_editable||state.busy||!state.csOptions)return;const rows=[];try{for(const [i,tr] of csRows().entries()){if(!csFilled(tr))continue;const v=k=>csField(tr,k).value.trim(),r=csRate(tr),n=i+1;if(!v('customer'))throw Error('Row '+n+': select customer.');if(v('cash')&&!/^\d+(?:\.\d{1,2})?$/.test(v('cash')))throw Error('Row '+n+': invalid Cash Given.');
      // Cash Given is cash paid out to the customer, not fuel. A row may carry only Cash Given.
      if(Number(v('cash')||0)>0&&!(Number(v('qty')||0)>0)&&!(Number(v('amount')||0)>0)){rows.push({issue_no:v('issue'),beneficiary_id:v('customer'),fuel_type_id:'',assignment_id:'',quantity:'',vehicle_no:v('vehicle'),cash_given:v('cash'),driver_name:v('driver')});continue;}
      if(!v('product'))throw Error('Row '+n+': select product, or enter only Cash Given.');if(!r||!r.id||r.rate_warning||!(Number(r.rate)>0))throw Error('Row '+n+': '+(r?.rate_warning||'Fuel rate is unavailable.'));if(!/^\d+(?:\.\d{1,3})?$/.test(v('qty'))||Number(v('qty'))<=0||Number(v('qty'))>=100000)throw Error('Row '+n+': enter valid quantity (up to 3 decimals).');if(v('cash')&&!/^\d+(?:\.\d{1,2})?$/.test(v('cash')))throw Error('Row '+n+': invalid Cash Given.');const amount=(Math.round(Number(v('qty'))*Number(r.rate)*100+1e-7)/100).toFixed(2);if(Number(amount)<=0)throw Error('Row '+n+': amount must be positive.');if(v('amount')!==''&&Math.abs(Number(v('amount'))-Number(amount))>0.5)throw Error('Row '+n+': quantity and amount differ. Re-enter quantity to refresh the calculated amount.');rows.push({issue_no:v('issue'),beneficiary_id:v('customer'),fuel_type_id:v('product'),assignment_id:String(r.id),quantity:v('qty'),expected_amount:amount,vehicle_no:v('vehicle'),cash_given:v('cash')||'0',driver_name:v('driver')});}if(!rows.length)throw Error('Enter at least one credit slip.');}catch(e){csMessage(e.message);return;}
@@ -876,7 +881,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
  function renderLegacyReceiptReview(){const rows=legacyReceiptReview(),box=$('scLegacyReceiptReview'),list=$('scLegacyReceiptList');box.hidden=!rows.length;list.replaceChildren();$('scLegacyReceiptConfirm').checked=false;const p=headerPeriod();if(rows.length){list.append(mk('div','mb-1','Corrected period: '+p.start+' to '+p.end));for(const r of rows)list.append(mk('div','mb-1','Receipt #'+r.id+' · '+money(r.amount)+' · saved '+(r.operational_stamp||'unknown')+' · working date '+(r.transaction_date||'unknown')));}}
  function headerOpen(field){
    if(state.busy||!state.data)return;
-   if(!edit()){notice('Update permission is required to edit duty details.');return;}
+   if(!can('header',55)){notice('Change Duty Details permission is required to edit duty details.');return;}
    if(field!=='mobile'&&!state.headerEditable&&!state.data.reopen_revision){notice('This duty cannot be edited.');return;}
    if(field!=='mobile'&&!state.headerEditable){headerOpenReopen();return;}
    state.headerField=field==='mobile'?'mobile':'details';state.headerPending=null;
@@ -968,9 +973,11 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
  }
  function fill(){const d=state.data,shift=d.shift,saved=d.saved||{},finance=d.finances;state.testingAllocations={};for(const g of d.guns)state.testingAllocations[g.assignment_id]=saved.readings?.[g.assignment_id]?.testing_allocations||{};
    $('scCashier').textContent=shift.name;$('scAvatar').src=shift.avatar||pic('cashier');$('scAvatar').addEventListener('error',()=>{$('scAvatar').src=pic('cashier');},{once:true});
-   state.headerEditable=Boolean(d.header_editable)&&edit();
+   state.headerEditable=Boolean(d.header_editable)&&open();
+   // Print (9) and sheet downloads (Export Excel 7) belong to the Duty Header section.
+   {const hdr=state.sections.header||[];$('scPrint').hidden=!hdr.includes(9);['scDownloadDuty','scDownloadCredit','scDownloadLube'].forEach(id=>{$(id).hidden=!hdr.includes(7);});}
    document.querySelectorAll('[data-duty-edit]').forEach(btn=>{
-     btn.hidden=!edit()||(btn.dataset.dutyEdit==='mobile'?!d.can_edit_mobile:!(state.headerEditable||d.reopen_revision));
+     btn.hidden=!open()||(btn.dataset.dutyEdit==='mobile'?!(d.can_edit_mobile&&can('header',3)):!can('header',55)||!(state.headerEditable||d.reopen_revision));
    });
    $('scCashierMobile').textContent=shift.mobile||'';
    $('scCashierMobile').hidden=!shift.mobile;
@@ -985,7 +992,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
      const gn=mk('td');const img=mk('img','sc-pic');img.src=pic('gun');img.alt='';gn.append(img,mk('span','ms-1 sc-gun-name',g.name+' - '+g.fuel));tr.append(gn);
      tr.append(mk('td','sc-amount',Number(g.opening).toFixed(3)));
      const rCell=mk('td'),r=mk('input','form-control form-control-sm sc-readonly-meter');r.readOnly=true;r.type='text';r.inputMode='decimal';r.setAttribute('data-validation','number');r.step='.001';r.min=g.opening;r.id='scClosing'+g.assignment_id;
-     r.value=saved.readings?.[g.assignment_id]?.closing??g.closing??'';r.disabled=shift.status!==1||!state.allowed.includes(3);rCell.append(r);tr.append(rCell);
+     r.value=saved.readings?.[g.assignment_id]?.closing??g.closing??'';r.disabled=shift.status!==1||!can('readings',3);rCell.append(r);tr.append(rCell);
      const gross=mk('td','sc-amount','0.000');gross.id='scGross'+g.assignment_id;tr.append(gross);
      const tCell=mk('td'),t=mk('input','form-control form-control-sm sc-testing-static');t.type='text';t.inputMode='decimal';t.setAttribute('data-validation','number');t.readOnly=true;t.min='0';t.step='.001';t.id='scTest'+g.assignment_id;t.placeholder='0';t.value=blank0(saved.readings?.[g.assignment_id]?.testing);t.disabled=r.disabled;tCell.append(t);tr.append(tCell);
      const litres=mk('td','sc-amount','0.000');litres.id='scLitres'+g.assignment_id;tr.append(litres);
@@ -997,8 +1004,8 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    makeTotal('scLubeTotal',finance.lube_sales);makeTotal('scCollections',finance.credit_collections);
    makeTotal('scOfficeTotal',finance.adjustment_sums.office_given);makeTotal('scCashHandover',finance.cash_handovers||0);
    const list=$('scTenderInputs');list.replaceChildren();state.tenderDetails=paymentDetailsMap(saved.tender_details);d.methods.forEach((m)=>{const div=mk('div','sc-payment');const img=mk('img','sc-pic');img.src=pic(['CASH'].includes(m.code)?'cash':['UPI','CARD'].includes(m.code)?'wallet':'receipt');img.alt='';div.append(img,mk('label','fw-semibold',m.name));
-     const input=mk('input','form-control form-control-sm');input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min='0';input.step='0.01';input.dataset.tenderId=m.id;input.placeholder='0';input.value=blank0(saved.tenders?.[m.id]);input.readOnly=String(m.code).toUpperCase()==='CASH';input.disabled=shift.status!==1||!state.allowed.includes(3);input.addEventListener('input',recalc);div.append(input);list.append(div);});
-   $('scNotes').value=saved.notes||'';$('scNotes').disabled=shift.status!==1||!state.allowed.includes(3);
+     const input=mk('input','form-control form-control-sm');input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min='0';input.step='0.01';input.dataset.tenderId=m.id;input.placeholder='0';input.value=blank0(saved.tenders?.[m.id]);input.readOnly=String(m.code).toUpperCase()==='CASH';input.disabled=shift.status!==1||!can('tenders',3);input.addEventListener('input',recalc);div.append(input);list.append(div);});
+   $('scNotes').value=saved.notes||'';$('scNotes').disabled=shift.status!==1||!can('header',3);
    option($('scAdjustMethod'),d.methods.map(x=>[x.name,x.id]));
    renderSourceHistory();
    $('scClosingNotesOpen').title=shift.status===1?'Edit closing notes':'View closing notes';
@@ -1006,14 +1013,14 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    if(d.closed){$('scMeterNote').textContent='Full duty totals (not daily sales). Closed: '+(shift.ended_at||d.closed.closed_at)+' · Final difference: '+money(d.closed.difference_amount);}
    renderAdjustmentHistory();refreshModalContext();recalc();ic();setBusy(false);
  }
- async function load(preserveInputs=false,correctedMethod=null){const prior=preserveInputs&&state.data?payload():null;document.querySelector('.shift-close-page').classList.add('sc-date-unavailable');if(!ref){notice('Invalid cashier shift link. Open a cashier from Cashiers On Duty.');return;}setBusy(true);try{const requestedDate=AppRuntime.workingDate();const r=await App.api('api/cashier-shift-closing.php?operation=detail&shift_ref='+encodeURIComponent(ref)+'&working_date='+encodeURIComponent(requestedDate),{headers:{'Cache-Control':'no-cache'}});const detail=r.data,shift=detail?.shift;const actualStart=String(shift?.started_at||'').slice(0,10);if(!shift||!actualStart||!shift.date||detail.working_date!==requestedDate||AppRuntime.workingDate()!==requestedDate||requestedDate<shift.date||requestedDate<actualStart){throw new Error('No applicable duty for the selected Working Date. Open Cashiers On Duty again.');}state.data=detail;state.allowed=(r.data.allowed_actions||[]).map(Number);notice('');fill();document.querySelector('.shift-close-page').classList.remove('sc-date-unavailable');if(prior&&state.data.shift.status===1){for(const g of state.data.guns){const val=prior.readings[g.assignment_id];if(val){$('scClosing'+g.assignment_id).value=val.closing;$('scTest'+g.assignment_id).value=val.testing;state.testingAllocations[g.assignment_id]=val.testing_allocations||{};}}document.querySelectorAll('[data-tender-id]').forEach(x=>{if(Number(x.dataset.tenderId)!==correctedMethod&&prior.tenders[x.dataset.tenderId]!==undefined){const m=state.data.methods.find(m=>String(m.id)===x.dataset.tenderId);if(String(m?.code).toUpperCase()!=='CASH')x.value=prior.tenders[x.dataset.tenderId];}});$('scNotes').value=prior.notes;state.tenderDetails=paymentDetailsMap(prior.tender_details);if(correctedMethod!==null){state.tenderDetails[String(correctedMethod)]=detail.saved.tender_details?.[correctedMethod]||[];}recalc();}}catch(e){state.data=null;state.allowed=[];document.querySelector('.shift-close-page').classList.add('sc-date-unavailable');notice(e.message||'Could not load shift.');}finally{setBusy(false);}}
+ async function load(preserveInputs=false,correctedMethod=null){const prior=preserveInputs&&state.data?payload():null;document.querySelector('.shift-close-page').classList.add('sc-date-unavailable');if(!ref){notice('Invalid cashier shift link. Open a cashier from Cashiers On Duty.');return;}setBusy(true);try{const requestedDate=AppRuntime.workingDate();const r=await App.api('api/cashier-shift-closing.php?operation=detail&shift_ref='+encodeURIComponent(ref)+'&working_date='+encodeURIComponent(requestedDate),{headers:{'Cache-Control':'no-cache'}});const detail=r.data,shift=detail?.shift;const actualStart=String(shift?.started_at||'').slice(0,10);if(!shift||!actualStart||!shift.date||detail.working_date!==requestedDate||AppRuntime.workingDate()!==requestedDate||requestedDate<shift.date||requestedDate<actualStart){throw new Error('No applicable duty for the selected Working Date. Open Cashiers On Duty again.');}state.data=detail;state.allowed=(r.data.allowed_actions||[]).map(Number);state.sections=Object.fromEntries(Object.entries(detail.section_actions||{}).map(([k,v])=>[k,(v||[]).map(Number)]));notice('');fill();document.querySelector('.shift-close-page').classList.remove('sc-date-unavailable');if(prior&&state.data.shift.status===1){for(const g of state.data.guns){const val=prior.readings[g.assignment_id];if(val){$('scClosing'+g.assignment_id).value=val.closing;$('scTest'+g.assignment_id).value=val.testing;state.testingAllocations[g.assignment_id]=val.testing_allocations||{};}}document.querySelectorAll('[data-tender-id]').forEach(x=>{if(Number(x.dataset.tenderId)!==correctedMethod&&prior.tenders[x.dataset.tenderId]!==undefined){const m=state.data.methods.find(m=>String(m.id)===x.dataset.tenderId);if(String(m?.code).toUpperCase()!=='CASH')x.value=prior.tenders[x.dataset.tenderId];}});$('scNotes').value=prior.notes;state.tenderDetails=paymentDetailsMap(prior.tender_details);if(correctedMethod!==null){state.tenderDetails[String(correctedMethod)]=detail.saved.tender_details?.[correctedMethod]||[];}recalc();}}catch(e){state.data=null;state.allowed=[];state.sections={};document.querySelector('.shift-close-page').classList.add('sc-date-unavailable');notice(e.message||'Could not load shift.');}finally{setBusy(false);}}
  function validClosingWorkingDate(){
    const date=AppRuntime.workingDate(),shift=state.data?.shift;
    if(!shift||!AppRuntime.validWorkingDate(date)||date>shift.today){notice('Select a valid Working Date in the header.');return false;}
    if(date!==shift.date){notice('Select this duty’s Working Date ('+shift.date+') in the header before closing. Overnight closing is calculated automatically.');return false;}
    return true;
  }
- async function saveDraft(){if(!edit()||!validClosingWorkingDate())return false;setBusy(true);try{const r=await api('save_draft',payload());notice(r.message,'success');return true;}catch(e){notice(e.message);return false;}finally{setBusy(false);}}
+ async function saveDraft(section='all'){if(typeof section!=='string')section='all';const ok={all:()=>can('header',10)&&can('readings',3)&&can('tenders',3)&&can('header',3),readings:()=>can('readings',3),tenders:canTender,notes:()=>can('header',3)}[section];if(!ok||!ok()||!validClosingWorkingDate())return false;setBusy(true);try{const r=await api('save_draft',{...payload(),section});notice(r.message,'success');return true;}catch(e){notice(e.message);return false;}finally{setBusy(false);}}
  let closingPreview=null;
  function showClosingPreview(a){
    closingPreview={expected:Number(a.expected),declared:Number(a.declared),diff:Number(a.difference),time:$('scActualClosingTime').value,date:$('scActualClosingDate').value};
@@ -1026,7 +1033,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
  function showAdjustmentDates(){const body=$('scAdjustmentDateRows');body.replaceChildren();const rows=adjustmentDateConflicts(),date=AppRuntime.workingDate();
    if(!rows.length){body.append(mk('div','alert alert-success','All adjustment dates are valid. Close this popup and click End Duty again.'));return;}
    for(const r of rows){const panel=mk('div','border rounded p-3 mb-2');panel.append(mk('div','fw-semibold',r.adjustment_kind.replace(/_/g,' ')+' #'+r.id+' · '+money(r.amount)),mk('div','small text-danger mb-2','Saved transaction date: '+(r.transaction_date||'Unknown')+' · Recorded: '+(r.operational_stamp||'Unknown')));
-     if(!edit()||!state.data.header_editable){panel.append(mk('div','small text-muted','Update permission is required to correct this entry.'));body.append(panel);continue;}
+     if(!can(KIND_SEC[r.adjustment_kind]||'header',3)||!state.data.header_editable){panel.append(mk('div','small text-muted','Update permission is required to correct this entry.'));body.append(panel);continue;}
      const label=mk('label','form-label','Actual transaction date');const input=mk('input','form-control mb-2');input.type='date';input.min=[state.data.shift.date,String(state.data.shift.started_at||'').slice(0,10)].sort().pop();input.max=date;input.value=date;label.append(input);panel.append(label);
      const reason=mk('input','form-control mb-2');reason.placeholder='Reason for correcting the date';reason.maxLength=255;panel.append(reason);
      const button=mk('button','btn btn-sm btn-success','Confirm & Save Date');button.type='button';button.addEventListener('click',async()=>{if(state.busy)return;if(!input.value||input.value<input.min||input.value>input.max||reason.value.trim().length<5){notice('Enter the actual date and a correction reason (at least 5 characters).');return;}button.disabled=true;setBusy(true);try{const result=await api('correct_adjustment_date',{kind:r.adjustment_kind,entry_id:r.id,previous_date:r.transaction_date,previous_amount:Number(r.amount).toFixed(2),transaction_date:input.value,reason:reason.value.trim()});await load(true);if(state.data){showAdjustmentDates();notice(result.message,'success');}}catch(e){notice(e.message||'Date correction failed.');}finally{setBusy(false);button.disabled=false;}});panel.append(button);body.append(panel);
@@ -1034,7 +1041,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
  }
  async function endDuty(){
    if(!finalPerm()||state.busy)return;
-   if(!$('scActualClosingDate').value||!$('scActualClosingTime').value){const s=state.data.shift;notice('Duty #'+s.id+' ('+s.name+'): saved opening '+s.started_at+' does not match the configured '+s.shift_name+' on '+s.date+'. Confirm the correct working date and shift.');if(state.data.retime_editable&&edit())headerOpen('date');else if(state.data.retime_reason)notice(state.data.retime_reason);return;}
+   if(!$('scActualClosingDate').value||!$('scActualClosingTime').value){const s=state.data.shift;notice('Duty #'+s.id+' ('+s.name+'): saved opening '+s.started_at+' does not match the configured '+s.shift_name+' on '+s.date+'. Confirm the correct working date and shift.');if(state.data.retime_editable&&can('header',55))headerOpen('date');else if(state.data.retime_reason)notice(state.data.retime_reason);return;}
    if(!validClosingWorkingDate())return;
    if(adjustmentDateConflicts().length){showAdjustmentDates();modal('scAdjustmentDatesModal').show();return;}
    setBusy(true);try{const r=await api('preview_closing',payload());showClosingPreview(r.data);modal('scEndConfirmModal').show();}
@@ -1050,12 +1057,12 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
      const result=await api('finalize',{...data,confirm_difference:variance});modal('scEndConfirmModal').hide();notice(result.message,'success');closingPreview=null;await load();
    }catch(e){notice(e.message);}finally{setBusy(false);}
  }
- function adjust(kind){if(!edit())return;if(kind==='cashier_expense'){openExpense();return;}if(kind==='advance_returned'){openAdvance();return;}if(kind==='cash_handover'){openCash();return;}state.adjustKind=kind;state.adjustToken=uuid();$('scAdjustmentTitle').textContent={office_given:'Office Amount Given to Cashier',cashier_expense:'Cashier Expense',advance_returned:'Advance Returned',cash_handover:'Cash Received by Office'}[kind];$('scAdjustmentForm').reset();
+ function adjust(kind){if(!can(KIND_SEC[kind],2))return;if(kind==='cashier_expense'){openExpense();return;}if(kind==='advance_returned'){openAdvance();return;}if(kind==='cash_handover'){openCash();return;}state.adjustKind=kind;state.adjustToken=uuid();$('scAdjustmentTitle').textContent={office_given:'Office Amount Given to Cashier',cashier_expense:'Cashier Expense',advance_returned:'Advance Returned',cash_handover:'Cash Received by Office'}[kind];$('scAdjustmentForm').reset();
    if(kind==='cash_handover') {const cash=state.data.methods.find(m=>m.code==='CASH');if(!cash){notice('Cash payment method must be configured.');return;} $('scAdjustMethod').value=cash.id;$('scAdjustMethod').disabled=true;} else $('scAdjustMethod').disabled=false;
    modal('scAdjustmentModal').show();}
  async function submitAdjustment(evt){evt.preventDefault();setBusy(true);try{const r=await api('add_adjustment',{kind:state.adjustKind,transaction_date:state.data.working_date,amount:$('scAdjustAmount').value,payment_method_id:$('scAdjustMethod').value,reference_no:$('scAdjustRef').value,notes:$('scAdjustNotes').value,request_token:state.adjustToken});
      modal('scAdjustmentModal').hide();state.adjustToken=uuid();notice(r.message,'success');await load(true);}catch(e){notice(e.message);}finally{setBusy(false);}}
- async function lubeOpen(){if(!edit())return;state.lubeToken=uuid();setBusy(true);try{const r=await App.api('api/lubes-operations.php?view=bootstrap&context=sales');if(!(r.data.allowed_actions||[]).map(Number).includes(2))throw Error('Lube Sales create permission required.');
+ async function lubeOpen(){if(!open())return;state.lubeToken=uuid();setBusy(true);try{const r=await App.api('api/lubes-operations.php?view=bootstrap&context=sales');if(!(r.data.allowed_actions||[]).map(Number).includes(2))throw Error('Lube Sales create permission required.');
    const tbody=$('scLubeProducts');tbody.replaceChildren();for(const p of (r.data.products||[])){const tr=mk('tr');tr.dataset.ref=p.ref;tr.append(mk('td','',p.name),mk('td','',Number(p.table_stock).toFixed(3)));
      const qty=mk('td'),input=mk('input','form-control form-control-sm sc-lube-qty');input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min='0';input.step='0.001';input.placeholder='0';input.value='';qty.append(input);tr.append(qty);
      const price=mk('td'),rate=mk('input','form-control form-control-sm sc-lube-rate');rate.type='text';rate.inputMode='decimal';rate.setAttribute('data-validation','number');rate.step='.01';rate.min='.01';rate.value=p.mrp;price.append(rate);tr.append(price);
@@ -1067,7 +1074,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
      try{await api('link_source',{kind:'lube_sale',source_id:saleId});}catch(e){notice('Lube sale saved (ID '+saleId+'), but could not link to the duty. Use Link Existing Transaction: '+e.message);modal('scLubeModal').hide();return;}
      modal('scLubeModal').hide();notice('Lubes sale saved and linked.','success');await load(true);
    }catch(e){notice(e.message||'Could not save lube sale.');}finally{setBusy(false);}}
- async function creditOpen(){if(!edit())return;state.creditToken=uuid();setBusy(true);try{const r=await App.api('api/credit-payments.php?view=options');if(!(r.data.allowed_actions||[]).map(Number).includes(29))throw Error('Receive Payment permission required for credit collections.');
+ async function creditOpen(){if(!open())return;state.creditToken=uuid();setBusy(true);try{const r=await App.api('api/credit-payments.php?view=options');if(!(r.data.allowed_actions||[]).map(Number).includes(29))throw Error('Receive Payment permission required for credit collections.');
     state.creditToday=AppRuntime.workingDate();
     option($('scCreditCustomer'),[['Select customer',''],...(r.data.customers||[]).filter(x=>Number(x.status)===1).map(x=>[x.name,x.id])]);
     option($('scCreditMethod'),[['Select method',''],...(r.data.payment_methods||[]).map(x=>[x.method_name,x.id])]);
@@ -1103,7 +1110,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
  function renderCashHistory(bodyId,records){
    const tbody=$(bodyId);if(!tbody)return;tbody.replaceChildren();
    if(!records.length){const tr=mk('tr'),td=mk('td','text-muted text-center','No records yet.');td.colSpan=5;tr.append(td);tbody.append(tr);return;}
-   const allowed=edit()&&Boolean(state.data?.header_editable);
+   const canCU=can('cash_handover',3),canCD=can('cash_handover',4),allowed=(canCU||canCD)&&Boolean(state.data?.header_editable);
    records.forEach((receipt,index)=>{
      const tr=mk('tr'),amountCell=mk('td','sc-amount',money(receipt.amount)),actions=mk('td','sc-no-print');
      tr.append(mk('td','',index+1),mk('td','',receipt.transaction_date||String(receipt.created_at).slice(0,10)),amountCell,mk('td','',receipt.notes||'—'),actions);tbody.append(tr);
@@ -1113,7 +1120,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
      const wrap=mk('div','d-flex flex-wrap gap-1 justify-content-center');actions.append(wrap);
      const button=(label,cls,handler)=>{const b=mk('button','btn btn-sm '+cls,label);b.type='button';b.addEventListener('click',()=>{if(!state.busy)handler();});wrap.append(b);return b;};
      const normal=()=>{amountCell.textContent=money(receipt.amount);amountCell.append(mk('div','small text-muted',receipt.denominations?denomText(receipt.denominations):'Denominations not recorded'));wrap.replaceChildren();
-       button('Edit','btn-outline-primary',()=>{
+       if(canCU)button('Edit','btn-outline-primary',()=>{
          wrap.replaceChildren();amountCell.replaceChildren();
          const input=mk('input','form-control form-control-sm');input.type='text';input.inputMode='decimal';input.value=Number(receipt.amount).toFixed(2);input.setAttribute('aria-label','Correct cash receipt amount');input.style.minWidth='110px';amountCell.append(input);
          const countsBox=mk('div','sc-denom-grid mt-2');amountCell.append(countsBox);const editor=denomEditor(countsBox,receipt.denominations||{},()=>{const d=readDenom(countsBox);if(d&&Object.keys(d.counts).length)input.value=d.total.toFixed(2);});
@@ -1121,12 +1128,12 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
          button('Save','btn-success',save);button('Cancel','btn-outline-secondary',normal);
          input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(!state.busy)save();}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();normal();}});input.focus();input.select();
        });
-       button('Delete','btn-outline-danger',()=>{wrap.replaceChildren();wrap.append(mk('span','small text-danger w-100','Delete '+money(receipt.amount)+'?'));button('Confirm','btn-danger',()=>changeCashReceipt(receipt,'delete_cash_receipt'));button('Cancel','btn-outline-secondary',normal);});
+       if(canCD)button('Delete','btn-outline-danger',()=>{wrap.replaceChildren();wrap.append(mk('span','small text-danger w-100','Delete '+money(receipt.amount)+'?'));button('Confirm','btn-danger',()=>changeCashReceipt(receipt,'delete_cash_receipt'));button('Cancel','btn-outline-secondary',normal);});
      };normal();
    });
  }
  async function changeCashReceipt(receipt,operation,amount,counts){
-   if(!edit()||!state.data?.header_editable||state.busy)return;
+   if(!open()||!state.data?.header_editable||state.busy)return;
    setBusy(true);
    try{
      const data={receipt_id:receipt.id,previous_amount:Number(receipt.amount).toFixed(2)};if(amount!==undefined)data.amount=amount;if(counts!==undefined){data.denominations=counts;data.previous_denominations=receipt.denominations??null;}
@@ -1136,35 +1143,36 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    }catch(err){notice(err.message||'Could not update cash receipt.');}finally{setBusy(false);}
  }
  // All corrections are inline; avoid nested modal focus traps.
- function attachCorrection(tr,cell,value,submit,precision=2,label='amount'){
+ function attachCorrection(tr,cell,value,submit,precision=2,label='amount',sec=null){
+   const canEd=sec?can(sec,3):open(),canDel=sec?can(sec,4):open();
    const action=mk('td','sc-no-print'),wrap=mk('div','d-flex flex-wrap gap-1 justify-content-center');tr.append(action);action.append(wrap);
-   if(!edit()||!state.data?.header_editable){action.textContent='—';return;}
+   if((!canEd&&!canDel)||!state.data?.header_editable){action.textContent='—';return;}
    const original=cell.textContent;
    const button=(name,cls,fn)=>{const b=mk('button','btn btn-sm '+cls,name);b.type='button';b.addEventListener('click',()=>{if(!state.busy)fn();});wrap.append(b);};
    const normal=()=>{cell.textContent=original;wrap.replaceChildren();
-     button('Edit','btn-outline-primary',()=>{wrap.replaceChildren();cell.replaceChildren();const input=mk('input','form-control form-control-sm');input.type='text';input.inputMode='decimal';input.value=Number(value).toFixed(precision);input.setAttribute('aria-label','Correct '+label);input.style.minWidth='100px';cell.append(input);
+     if(canEd)button('Edit','btn-outline-primary',()=>{wrap.replaceChildren();cell.replaceChildren();const input=mk('input','form-control form-control-sm');input.type='text';input.inputMode='decimal';input.value=Number(value).toFixed(precision);input.setAttribute('aria-label','Correct '+label);input.style.minWidth='100px';cell.append(input);
        const save=()=>{const v=input.value.trim();const parts=v.split('.');if(!/^\d+(?:\.\d+)?$/.test(v)||parts[0].length>12||(parts[1]||'').length>precision||Number(v)<=0){notice('Enter a positive '+label+' with up to '+precision+' decimal places.');input.focus();return;}submit(false,v);};
        button('Save','btn-success',save);button('Cancel','btn-outline-secondary',normal);input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(!state.busy)save();}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();normal();}});input.focus();input.select();});
-     button('Delete','btn-outline-danger',()=>{wrap.replaceChildren();wrap.append(mk('span','small text-danger w-100','Delete this entry?'));button('Confirm','btn-danger',()=>submit(true));button('Cancel','btn-outline-secondary',normal);});
+     if(canDel)button('Delete','btn-outline-danger',()=>{wrap.replaceChildren();wrap.append(mk('span','small text-danger w-100','Delete this entry?'));button('Confirm','btn-danger',()=>submit(true));button('Cancel','btn-outline-secondary',normal);});
    };normal();
  }
  function emptyHistory(body,span){if(body.children.length)return;const tr=mk('tr'),td=mk('td','text-muted text-center','No records yet.');td.colSpan=span;tr.append(td);body.append(tr);}
  async function correctEntry(kind,entry,value,del,amount,precision=2){
-   if(!edit()||!state.data?.header_editable||state.busy)return;setBusy(true);
+   if(!open()||!state.data?.header_editable||state.busy)return;setBusy(true);
    try{const r=await api('correct_entry',{kind,entry_id:entry,previous_amount:Number(value).toFixed(precision),delete:del,amount});await load(true);if(state.data){if(kind==='lube_line')modal('scLubeModal').hide();notice(r.message,'success');}}
    catch(e){notice(e.message||'Correction failed.');}finally{setBusy(false);}
  }
  async function correctTender(method,index,entry,del,amount){
-   if(!edit()||!state.data?.header_editable||state.busy)return;setBusy(true);
+   if(!open()||!state.data?.header_editable||state.busy)return;setBusy(true);
    try{const r=await api('correct_tender',{method_id:method.id,row_index:index,previous:entry,delete:del,amount});
      // Read the saved correction from the server; do not restore the old tender snapshot.
      await load(true,Number(method.id));if(state.data){modal('sc'+String(method.code).charAt(0)+String(method.code).slice(1).toLowerCase()+'Modal').hide();notice(r.message,'success');}}
    catch(e){notice(e.message||'Payment correction failed.');}finally{setBusy(false);}
  }
- function renderEditableHistory(id,records,columns,amountIndex,kind){const body=$(id);if(!body)return;body.replaceChildren();records.forEach((r,i)=>{const tr=mk('tr');columns.forEach(fn=>tr.append(mk('td','',fn(r,i))));attachCorrection(tr,tr.children[amountIndex],r.amount,(del,amount)=>correctEntry(kind,r.id,r.amount,del,amount));body.append(tr);});emptyHistory(body,columns.length+1);}
+ function renderEditableHistory(id,records,columns,amountIndex,kind){const body=$(id);if(!body)return;body.replaceChildren();records.forEach((r,i)=>{const tr=mk('tr');columns.forEach(fn=>tr.append(mk('td','',fn(r,i))));attachCorrection(tr,tr.children[amountIndex],r.amount,(del,amount)=>correctEntry(kind,r.id,r.amount,del,amount),2,'amount',KIND_SEC[kind]||null);body.append(tr);});emptyHistory(body,columns.length+1);}
  function attachCreditEdit(tr,r){
    const action=mk('td','sc-no-print'),wrap=mk('div','d-flex flex-wrap gap-1 justify-content-center');tr.append(action);action.append(wrap);
-   if(!edit()||!state.data?.header_editable){action.textContent='—';return;}
+   if(!open()||!state.data?.header_editable){action.textContent='—';return;}
    const original=[...tr.children].slice(2,8).map(c=>c.textContent);
    const btn=(name,cls,fn)=>{const b=mk('button','btn btn-sm '+cls,name);b.type='button';b.addEventListener('click',()=>{if(!state.busy)fn();});wrap.append(b);};
    const normal=()=>{[...tr.children].slice(2,8).forEach((c,i)=>{c.textContent=original[i];});wrap.replaceChildren();
@@ -1188,7 +1196,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
        if(!customer.value){notice('Select customer.');return;}if(!product.value){notice('Select product.');return;}
        if(!/^\d{1,5}(?:\.\d{1,3})?$/.test(qty.value.trim())||Number(qty.value)<=0){notice('Enter a valid quantity (up to 3 decimals).');qty.focus();return;}
        if(cash.value.trim()!==''&&!/^\d+(?:\.\d{1,2})?$/.test(cash.value.trim())){notice('Enter a valid Cash Given amount.');cash.focus();return;}
-       if(!edit()||!state.data?.header_editable||state.busy)return;setBusy(true);
+       if(!open()||!state.data?.header_editable||state.busy)return;setBusy(true);
        try{const res=await api('correct_entry',{kind:'credit_issue',entry_id:r.id,previous_amount:Number(r.quantity).toFixed(3),delete:false,edit:{beneficiary_id:customer.value,fuel_type_id:product.value,quantity:qty.value.trim(),expected_amount:amount.value,cash_given:cash.value.trim()||'0',vehicle_no:vehicle.value.trim(),driver_name:driver.value.trim()}});await load(true);if(state.data)notice(res.message,'success');}
        catch(e){notice(e.message||'Correction failed.');}finally{setBusy(false);}
      };
@@ -1197,7 +1205,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    normal();
  }
  function renderCreditHistory(){const body=$('scCreditIssuedRows');if(!body||!state.data)return;body.replaceChildren();for(const [i,r] of (state.data.finances.credit_issues||[]).entries()){const tr=mk('tr');[i+1,r.issue_no||'—',r.customer_name||r.beneficiary_name||'—',r.product||'—',Number(r.quantity||0).toFixed(3),money(r.amount||0),r.cash_given==null?'—':money(r.cash_given),[r.vehicle_no,r.driver_name].filter(Boolean).join(' / ')||'—',r.issued_at||'—'].forEach(x=>tr.append(mk('td','',x)));if(r.id)attachCreditEdit(tr,r);else if(r.cash_given_id)attachCorrection(tr,tr.children[6],r.cash_given,(del,amount)=>correctEntry('cash_given',r.cash_given_id,r.cash_given,del,amount),2,'Cash Given');else tr.append(mk('td','','—'));body.append(tr);} $('scCreditIssuedModalTotal').textContent=money(Number(state.data.finances.credit_issued||0)+Number(state.data.finances.cash_given||0));$('scCreditEmpty').hidden=body.children.length>0;$('scCreditIssuedTable').hidden=!body.children.length;}
- function renderSourceHistory(){const f=state.data.finances,body=$('scSources');body.replaceChildren();for(const r of f.adjustments||[]){const tr=mk('tr');tr.append(mk('td','',r.adjustment_kind.replace(/_/g,' ')),mk('td','',r.notes||r.reference_no||r.created_at),mk('td','sc-amount',money(r.amount)));if(r.adjustment_kind==='cash_handover')attachCorrection(tr,tr.children[2],r.amount,(del,amount)=>changeCashReceipt(r,del?'delete_cash_receipt':'edit_cash_receipt',amount));else attachCorrection(tr,tr.children[2],r.amount,(del,amount)=>correctEntry(r.adjustment_kind,r.id,r.amount,del,amount));body.append(tr);}
+ function renderSourceHistory(){const f=state.data.finances,body=$('scSources');body.replaceChildren();for(const r of f.adjustments||[]){const tr=mk('tr');tr.append(mk('td','',r.adjustment_kind.replace(/_/g,' ')),mk('td','',r.notes||r.reference_no||r.created_at),mk('td','sc-amount',money(r.amount)));if(r.adjustment_kind==='cash_handover')attachCorrection(tr,tr.children[2],r.amount,(del,amount)=>changeCashReceipt(r,del?'delete_cash_receipt':'edit_cash_receipt',amount),2,'amount','cash_handover');else attachCorrection(tr,tr.children[2],r.amount,(del,amount)=>correctEntry(r.adjustment_kind,r.id,r.amount,del,amount),2,'amount',KIND_SEC[r.adjustment_kind]||null);body.append(tr);}
    for(const r of (f.sources||[]).filter(r=>r.source_kind==='collection')){const tr=mk('tr');tr.append(mk('td','','Credit Collection'),mk('td','',r.ref||r.source_id),mk('td','sc-amount',money(r.amount)));attachCorrection(tr,tr.children[2],r.amount,(del,amount)=>correctEntry('collection',r.source_id,r.amount,del,amount));body.append(tr);}
    for(const r of f.lube_lines||[]){const tr=mk('tr');tr.append(mk('td','','Lube Sale'),mk('td','',r.sale_ref+' · '+r.product_name+' · '+r.sold_qty),mk('td','sc-amount',money(r.line_total)));if(r.id){tr.children[1].append(mk('div','small text-muted','Rate: '+money(r.selling_rate)));attachCorrection(tr,tr.children[1],r.selling_rate,(del,amount)=>correctEntry('lube_line',r.id,r.selling_rate,del,amount),2,'selling rate');}else tr.append(mk('td','','—'));body.append(tr);}
    emptyHistory(body,4);
@@ -1223,7 +1231,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    const dc=mk('td'),date=mk('input','form-control form-control-sm sc-cash-date');date.type='date';date.required=true;date.value=dateValue||state.data?.working_date||'';date.min=state.data?.shift?.date||'';date.max=state.data?.working_date||'';dc.append(date);tr.append(dc);
    const ac=mk('td'),amount=mk('input','form-control form-control-sm sc-cash-amount');amount.type='text';amount.inputMode='decimal';amount.setAttribute('data-validation','number');amount.min='.01';amount.step='.01';amount.placeholder='0.00';amount.addEventListener('focus',()=>{if($('scDenomPanel').hidden)state.denomTarget=amount;});ac.append(amount);tr.append(ac);const dc2=mk('td'),btn=mk('button','btn btn-sm btn-outline-secondary','Count cash');btn.type='button';btn.addEventListener('click',()=>openDenom(amount));dc2.append(btn,mk('div','small text-muted sc-row-denom','Not recorded'));tr.append(dc2);tr._denominations=null;tbody.append(tr);
  }
- function openCash(){if(!edit()||state.busy)return;const cash=state.data.methods.find(x=>x.code==='CASH');if(!cash){notice('Cash payment method is not configured in this branch.');return;}
+ function openCash(){if(!can('cash_handover',2)||state.busy)return;const cash=state.data.methods.find(x=>x.code==='CASH');if(!cash){notice('Cash payment method is not configured in this branch.');return;}
    syncCashReceived();$('scCashEntryRows').replaceChildren();
    $('scCashBatchNotes').value='';for(let i=0;i<3;i++)addCashRow();$('scDenomPanel').hidden=true;$('scDenomGrid').replaceChildren();state.denomTarget=null;renderAdjustmentHistory();refreshModalContext();showOnly('scCashModal');
  }
@@ -1233,18 +1241,18 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
  function readDenom(grid){let total=0;const counts={};for(const inp of grid.querySelectorAll('[data-denom]')){const raw=inp.value||'0';if(!/^(?:0|[1-9][0-9]{0,8})$/.test(raw))return null;const n=Number(raw);if(n){counts[inp.dataset.denom]=n;total+=Number(inp.dataset.denom)*n;}}return {counts,total};}
  function openDenom(target){if(!target)return;state.denomTarget=target;const tr=target.closest('tr');$('scDenomPanel').hidden=false;$('scDenomTitle').textContent='Denominations — cash row '+(tr.sectionRowIndex+1);denomEditor($('scDenomGrid'),tr._denominations||{},recalcDenom);recalcDenom();}
  function recalcDenom(){const d=readDenom($('scDenomGrid'));$('scDenomTotal').textContent=d?money(d.total):'Invalid count';return d;}
- async function submitCash(e){e.preventDefault();if(!edit()||state.busy)return;if(!$('scDenomPanel').hidden){notice('Apply the denomination counts before saving.');return;}const cash=state.data.methods.find(x=>x.code==='CASH');if(!cash)return notice('Cash payment method missing.');
+ async function submitCash(e){e.preventDefault();if(!can('cash_handover',2)||state.busy)return;if(!$('scDenomPanel').hidden){notice('Apply the denomination counts before saving.');return;}const cash=state.data.methods.find(x=>x.code==='CASH');if(!cash)return notice('Cash payment method missing.');
    const entries=[...$('scCashEntryRows').children].filter(tr=>tr.querySelector('.sc-cash-amount')?.value.trim()!=='').map(tr=>({kind:'cash_handover',amount:tr.querySelector('.sc-cash-amount').value,request_token:tr.dataset.token,
       transaction_date:tr.querySelector('.sc-cash-date').value,notes:$('scCashBatchNotes').value.trim(),payment_method_id:cash.id,denominations:tr._denominations}));
    if(!entries.length){notice('Enter at least one cash amount.');return;}
    setBusy(true);try{const r=await api('add_adjustments_batch',{entries});modal('scCashModal').hide();notice(r.message,'success');await load(true);}
    catch(err){notice(err.message||'Could not record cash handover.');}finally{setBusy(false);}
  }
- function openAdvance(){if(!edit()||state.busy)return;option($('scAdvanceMethod'),state.data.methods.map(x=>[x.name,x.id]));
+ function openAdvance(){if(!can('advance_returned',2)||state.busy)return;option($('scAdvanceMethod'),state.data.methods.map(x=>[x.name,x.id]));
    const cash=state.data.methods.find(x=>x.code==='CASH');if(cash)$('scAdvanceMethod').value=cash.id;
    $('scAdvanceAmount').value='';$('scAdvanceNotes').value='';$('scAdvanceRef').value='';state.advanceToken=uuid();renderAdjustmentHistory();refreshModalContext();showOnly('scAdvanceModal');
  }
- async function submitAdvance(e){e.preventDefault();if(!edit()||state.busy)return;setBusy(true);try{
+ async function submitAdvance(e){e.preventDefault();if(!can('advance_returned',2)||state.busy)return;setBusy(true);try{
    const r=await api('add_adjustment',{kind:'advance_returned',transaction_date:state.data.working_date,amount:$('scAdvanceAmount').value,notes:$('scAdvanceNotes').value,
      request_token:state.advanceToken,payment_method_id:$('scAdvanceMethod').value,reference_no:$('scAdvanceRef').value});
    modal('scAdvanceModal').hide();state.advanceToken=uuid();notice(r.message,'success');await load(true);
@@ -1257,11 +1265,11 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
      const nc=mk('td'),note=mk('input','form-control form-control-sm sc-expense-note');note.maxLength=200;note.placeholder='Optional';nc.append(note);tr.append(nc);body.append(tr);
    });
  }
- function openExpense(){if(!edit()||state.busy)return;option($('scExpensePaymentMethod'),state.data.methods.map(x=>[x.name,x.id]));
+ function openExpense(){if(!can('cashier_expense',2)||state.busy)return;option($('scExpensePaymentMethod'),state.data.methods.map(x=>[x.name,x.id]));
    const cash=state.data.methods.find(x=>x.code==='CASH');if(cash)$('scExpensePaymentMethod').value=cash.id;
    $('scExpenseRef').value='';renderExpenseRows();renderAdjustmentHistory();refreshModalContext();showOnly('scExpenseModal');
  }
- async function submitExpense(e){e.preventDefault();if(!edit()||state.busy)return;const entries=[...$('scExpenseRows').querySelectorAll('tr[data-type-id]')].filter(tr=>tr.querySelector('.sc-expense-amount')?.value.trim()!=='').map(tr=>({
+ async function submitExpense(e){e.preventDefault();if(!can('cashier_expense',2)||state.busy)return;const entries=[...$('scExpenseRows').querySelectorAll('tr[data-type-id]')].filter(tr=>tr.querySelector('.sc-expense-amount')?.value.trim()!=='').map(tr=>({
    kind:'cashier_expense',transaction_date:state.data.working_date,expense_type_id:tr.dataset.typeId,amount:tr.querySelector('.sc-expense-amount').value,notes:tr.querySelector('.sc-expense-note').value,
    payment_method_id:$('scExpensePaymentMethod').value,reference_no:$('scExpenseRef').value,request_token:tr.dataset.token}));
    if(!entries.length){notice('Enter at least one cashier expense amount.');return;}
@@ -1283,7 +1291,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    $('scExpenseMasterSave').dataset.masterPermission=Number($('scExpenseMasterId').value)>0?'3':'2';$('scExpenseMasterSave').disabled=!acts.includes(Number($('scExpenseMasterSave').dataset.masterPermission));
  }
  function resetMasterForm(){$('scExpenseMasterForm').reset();$('scExpenseMasterId').value='';$('scExpenseMasterSave').dataset.masterPermission='2';$('scExpenseMasterSave').textContent='Save Name';$('scExpenseMasterCancel').hidden=true;}
- async function openMaster(){if(!edit())return;
+ async function openMaster(){if(!open())return;
    // Do not stack two Bootstrap modal backdrops.
    const current=$('scExpenseModal');current.addEventListener('hidden.bs.modal',async function once(){current.removeEventListener('hidden.bs.modal',once);
      try{await refreshExpenseMaster();resetMasterForm();showOnly('scExpenseMasterModal');}
@@ -1296,7 +1304,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
      notice(r.message,'success');resetMasterForm();await refreshExpenseMaster();await load(true);}
    catch(err){notice(err.message||'Could not update expense name.');}finally{setBusy(false);}
  }
- function openReadings(){if(!edit()||state.busy)return;const body=$('scReadingEditRows');body.replaceChildren();$('scTestingPeriods').replaceChildren();
+ function openReadings(){if(!can('readings',3)||state.busy)return;const body=$('scReadingEditRows');body.replaceChildren();$('scTestingPeriods').replaceChildren();
    state.data.guns.forEach((g,i)=>{const tr=mk('tr');tr.dataset.assignment=g.assignment_id;tr.append(mk('td','',i+1),mk('td','fw-semibold',g.name+' – '+g.fuel),mk('td','',g.opening));
      const cc=mk('td'),closing=mk('input','form-control form-control-sm sc-reading-closing');closing.type='text';closing.inputMode='decimal';closing.setAttribute('data-validation','number');closing.min=g.opening;closing.step='.001';closing.required=true;
      closing.value=$('scClosing'+g.assignment_id)?.value||'';cc.append(closing);tr.append(cc);
@@ -1304,7 +1312,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
      testing.placeholder='0';testing.value=blank0($('scTest'+g.assignment_id)?.value);tc.append(testing);tr.append(tc);body.append(tr);closing.addEventListener('input',renderTestingPeriods);testing.addEventListener('input',renderTestingPeriods);
    });renderTestingPeriods();$('scReadingError').textContent='';showOnly('scReadingsModal');
  }
- async function submitReadings(e){e.preventDefault();if(!edit()||state.busy)return;const updates=[];
+ async function submitReadings(e){e.preventDefault();if(!can('readings',3)||state.busy)return;const updates=[];
    for(const tr of $('scReadingEditRows').querySelectorAll('tr[data-assignment]')){
      const g=state.data.guns.find(x=>String(x.assignment_id)===tr.dataset.assignment);
      const closing=tr.querySelector('.sc-reading-closing').value,testing=tr.querySelector('.sc-reading-testing').value;
@@ -1318,7 +1326,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    }
    for(const x of updates){$('scClosing'+x.id).value=x.closing;$('scTest'+x.id).value=x.testing;state.testingAllocations[x.id]=x.allocation;}
    recalc();const a=account();if(a.errors.length){notice(a.errors.join(' · '));return;}
-   setBusy(true);try{const r=await api('save_draft',payload());modal('scReadingsModal').hide();notice(r.message,'success');await load(true);}
+   setBusy(true);try{const r=await api('save_draft',{...payload(),section:'readings'});modal('scReadingsModal').hide();notice(r.message,'success');await load(true);}
    catch(err){notice(err.message||'Could not save readings.');}finally{setBusy(false);}
  }
  function renderRateRows(){const d=state.rateData;if(!d)return;const selected=new Set(state.data.guns.map(g=>Number(g.fuel_type_id)));
@@ -1340,7 +1348,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    }
    if(!body.children.length){const tr=mk('tr'),td=mk('td','text-muted','Select a fuel above to enter readings for all its active guns.');td.colSpan=4;tr.append(td);body.append(tr);}
  }
- async function openRate(){if(!edit()||state.busy)return;if(AppRuntime.workingDate()!==AppRuntime.actualToday()){notice('For a historical rate, use the Fuel Rate page with the selected Working Date.');return;}
+ async function openRate(){if(!can('readings',3)||state.busy)return;if(AppRuntime.workingDate()!==AppRuntime.actualToday()){notice('For a historical rate, use the Fuel Rate page with the selected Working Date.');return;}
    setBusy(true);try{const r=await App.api('api/fuel-rate.php');if(!(r.data.allowed_actions||[]).map(Number).includes(3))throw Error('Fuel Rate Update permission is required.');
      state.rateData=r.data;renderRateRows();const reading=$('scReadingsModal');reading.addEventListener('hidden.bs.modal',function once(){reading.removeEventListener('hidden.bs.modal',once);showOnly('scRateModal');});
      modal('scReadingsModal').hide();
@@ -1359,8 +1367,8 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
  document.addEventListener('DOMContentLoaded',()=>{
    document.querySelectorAll('.sc-method-form').forEach(form=>{form.addEventListener('submit',saveMethod);const code=form.dataset.paymentCode;
      form.querySelector('.sc-method-add').addEventListener('click',()=>{addMethodEntry(code);updateMethodTotal(code);});});
-   $('scClosingNotesOpen').addEventListener('click',()=>{$('scNotesSave').hidden=!edit();modal('scClosingNotesModal').show();});
-   $('scNotesForm').addEventListener('submit',async(e)=>{e.preventDefault();if(!edit())return;if(await saveDraft())modal('scClosingNotesModal').hide();});
+   $('scClosingNotesOpen').addEventListener('click',()=>{$('scNotesSave').hidden=!can('header',3);modal('scClosingNotesModal').show();});
+   $('scNotesForm').addEventListener('submit',async(e)=>{e.preventDefault();if(!can('header',3))return;if(await saveDraft('notes'))modal('scClosingNotesModal').hide();});
    document.querySelectorAll('[data-duty-edit]').forEach(btn=>btn.addEventListener('click',()=>headerOpen(btn.dataset.dutyEdit)));
    $('scHeaderEditForm').addEventListener('submit',headerReview);
    $('scHeaderConfirmNo').addEventListener('click',()=>{$('scHeaderConfirmModal').addEventListener('hidden.bs.modal',()=>modal('scHeaderEditModal').show(),{once:true});modal('scHeaderConfirmModal').hide();});

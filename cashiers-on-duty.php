@@ -146,7 +146,7 @@ $pageTitle='Cashiers On Duty';
 (function(){
  'use strict';
  const el=id=>document.getElementById(id);
- const state={employees:[],guns:[],tanks:[],shifts:[],duties:[],actions:[],revision:'',today:'',dutyDate:'',busy:false,
+ const state={employees:[],guns:[],tanks:[],shifts:[],duties:[],actions:[],closingAllowed:false,historyAllowed:false,revision:'',today:'',dutyDate:'',busy:false,
               importReady:false,historyDate:''};
  let historyAutoOpened=false, loadSequence=0;
  const allowed=id=>state.actions.includes(id);
@@ -163,7 +163,7 @@ $pageTitle='Cashiers On Duty';
    button.textContent=continuing?'Continue Existing Duty #'+existing.id:existing?'Yes – Add Guns to Duty #'+existing.id:'Yes – Give Duty';
    el('codOpeningButton').disabled=b||!state.revision||state.dutyDate!==state.today||!allowed(3)||!state.guns.length;
    el('codOpeningSave').disabled=b||!allowed(3);
-   el('codHistoryButton').disabled=b||!allowed(45);
+   el('codHistoryButton').disabled=b||!state.historyAllowed;
    el('codExcelDownload').disabled=b||!allowed(3);
    el('codExcelChoose').disabled=b||!allowed(3);
    el('codExcelSave').disabled=b||!state.importReady;
@@ -209,7 +209,7 @@ $pageTitle='Cashiers On Duty';
  function isOpen(h){return Number(h.assignment_status??h.status)===1&&h.ended_at==null;}
  function overlap(h){return isOpen(h);}
  function selectedEmployee(){const ref=document.querySelector('input[name="codCashier"]:checked')?.value;return state.employees.find(p=>p.ref===ref);}
- function dutyLink(d,label){const link=node('a','btn btn-link p-0 small',label);link.href='cashier-shift-closing.php?shift_ref='+encodeURIComponent(d.ref);return link;}
+ function dutyLink(d,label){if(!state.closingAllowed)return node('span','small text-muted',label);const link=node('a','btn btn-link p-0 small',label);link.href='cashier-shift-closing.php?shift_ref='+encodeURIComponent(d.ref);return link;}
  function matchingDuty(p){if(!p)return null;return state.duties.find(d=>Number(d.employee_id)===Number(p.id)&&String(d.business_date)===state.dutyDate&&Number(d.work_shift_id)===Number(el('codShift').value))||null;}
  function ownGun(g,p){const d=matchingDuty(p);return d?(g.history||[]).find(h=>Number(h.employee_shift_id)===Number(d.id)&&Number(h.assignment_status)===1&&h.ended_at==null)||null:null;}
  function gunConflict(g){if(!validWindow())return 'Select a valid work shift. Check its start/end times in Work Shift settings.';
@@ -264,8 +264,7 @@ $pageTitle='Cashiers On Duty';
    for(const [index,duty] of visibleDuties.entries()){
      const tr=node('tr');tr.append(node('td','cod-index',index+1));
      const cashier=node('td'),link=node('a','cod-cashier-link');
-     link.href='cashier-shift-closing.php?shift_ref='+encodeURIComponent(duty.ref);
-     link.title='Open shift closing for '+duty.name;
+     if(state.closingAllowed){link.href='cashier-shift-closing.php?shift_ref='+encodeURIComponent(duty.ref);link.title='Open shift closing for '+duty.name;}
      const av=node('span','cod-avatar'),img=node('img');img.src=duty.avatar||'assets/img/shift/cashier.webp';img.alt='';img.loading='lazy';
      img.onerror=()=>{img.onerror=null;img.src='assets/img/shift/cashier.webp';};av.append(img);
      link.append(av,node('span','',duty.name));
@@ -290,7 +289,7 @@ $pageTitle='Cashiers On Duty';
      if(d.duty_date!==requestedDate||AppRuntime.workingDate()!==requestedDate)throw new Error('Working Date mismatch. Refresh the page.');
      state.employees=Array.isArray(d.employees)?d.employees:[];state.guns=Array.isArray(d.guns)?d.guns:[];
      state.tanks=Array.isArray(d.tanks)?d.tanks:[];state.shifts=Array.isArray(d.shifts)?d.shifts:[];
-     state.duties=Array.isArray(d.active_duties)?d.active_duties:[];state.actions=(d.allowed_actions||[]).map(Number);
+     state.duties=Array.isArray(d.active_duties)?d.active_duties:[];state.actions=(d.allowed_actions||[]).map(Number);state.closingAllowed=d.closing_allowed===true;state.historyAllowed=d.history_allowed===true;
      state.revision=String(d.revision||'');state.today=String(d.today||'');state.dutyDate=String(d.duty_date||state.today);el('codDayLabel').textContent=state.dutyDate?'Business Date: '+shortDate(state.dutyDate):'';
      renderEmployees();renderGuns();renderActive();
      if(!state.shifts.length)msg('codNotice','No active Work Shift is configured for this branch. Configure a shift before giving duty.');
@@ -298,7 +297,7 @@ $pageTitle='Cashiers On Duty';
      else if(state.guns.length&&!state.guns.some(g=>!gunConflict(g)))msg('codNotice','No additional guns available for this shift. Continue an existing duty or select another shift.');
      icons();
    }catch(e){if(sequence!==loadSequence)return;state.duties=[];state.revision='';el('codActiveBody').replaceChildren(node('div','cod-empty','Unable to load duties for the selected Working Date.'));msg('codNotice',e.message||'Unable to load cashier duty.');toast(e.message||'Unable to load.','danger');}
-   finally{if(sequence===loadSequence){setBusy(false);if(!historyAutoOpened && location.hash==='#duty-history' && allowed(45)){historyAutoOpened=true;window.location.replace('cashier-duty-history.php');}}}
+   finally{if(sequence===loadSequence){setBusy(false);if(!historyAutoOpened && location.hash==='#duty-history' && state.historyAllowed){historyAutoOpened=true;window.location.replace('cashier-duty-history.php');}}}
  }
  async function submit(op,extra){if(AppRuntime.workingDate()!==state.dutyDate){toast('Working Date changed. Reload before saving.','danger');return false;}setBusy(true);try{const r=await App.api('api/cashiers-on-duty.php',{method:'POST',body:Object.assign({operation:op,revision:state.revision,duty_date:state.dutyDate},extra)});
      toast(r.message);await load();return true;
@@ -310,7 +309,7 @@ $pageTitle='Cashiers On Duty';
       const input=[...document.querySelectorAll('.cod-gun-reading')].find(x=>x.dataset.ref===check.dataset.ref);
       return {ref:check.dataset.ref,opening:input?input.value:''};
    });
-   if(existing&&!guns.length){window.location.href='cashier-shift-closing.php?shift_ref='+encodeURIComponent(existing.ref);return;}
+   if(existing&&!guns.length){if(!state.closingAllowed){toast('You do not have permission to open shift closing.','warning');return;}window.location.href='cashier-shift-closing.php?shift_ref='+encodeURIComponent(existing.ref);return;}
    if(!allowed(25)){toast('You do not have permission to assign guns.','warning');return;}
    if(staff.attendance_status!==1){toast('Mark the employee Present in Attendance Management before assigning guns.','warning');return;}
    const shift=Number(el('codShift').value);if(!shift){toast('Select a shift.','warning');return;}
