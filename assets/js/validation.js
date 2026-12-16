@@ -324,6 +324,11 @@
         }
 
         function showError(field, message) {
+            /* Numeric fields report through the app toast, never with inline text. */
+            if (rulesFor(field).indexOf("number") !== -1) {
+                if (window.showToast) window.showToast(message, { type: "danger" });
+                return;
+            }
             field.setAttribute("aria-invalid", "true");
 
             var control = displayControl(field);
@@ -380,7 +385,8 @@
             }
 
             if (rules.indexOf("number") !== -1) {
-                var rangeMessage = numberRangeMessage(field, value);
+                /* 0 and empty are always valid for optional fields; only mandatory fields are range-checked. */
+                var rangeMessage = (!field.required && Number(value) === 0) ? "" : numberRangeMessage(field, value);
                 if (rangeMessage) {
                     if (!silent) showError(field, rangeMessage);
                     return false;
@@ -588,10 +594,6 @@
                 field.setAttribute("data-validation-bound", "1");
                 field.addEventListener("keydown", restrictKeydown);
                 field.addEventListener("input", sanitizeInput);
-                field.addEventListener("change", function () {
-                    if (String(field.value || "").trim() !== "") validateField(field, false);
-                    else clearError(field);
-                });
             });
         }
 

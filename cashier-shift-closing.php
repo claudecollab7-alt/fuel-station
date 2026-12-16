@@ -796,16 +796,17 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
    row('Cashier Expenses','expense',state.data.finances.adjustment_sums?.cashier_expense||0,openExpense);
    row('Advance Returned','cash',state.data.finances.adjustment_sums?.advance_returned||0,openAdvance);
  }
+ function testMilli(v){return String(v??'').trim()===''?0:meterMilli(v);}
  function meterMilli(v){const raw=String(v??'').trim();if(!/^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,3})?$/.test(raw))return NaN;const n=Math.round(Number(raw)*1000);return Number.isSafeInteger(n)?n:NaN;}
  function testSegments(g,closing){const end=meterMilli(closing);let from=meterMilli(g.opening),rate=g.starting_rate;const parts=[];if(!Number.isFinite(end)||!Number.isFinite(from)||end<from)return null;
    for(const e of [...(g.changes||[]),{meter:closing,rate:null}]){const to=meterMilli(e.meter);if(!Number.isFinite(to)||to<from||to>end)return null;if(to>from)parts.push({key:from+':'+to,from,to,rate});from=to;rate=e.rate;}return parts;}
- function calculateTest(g,closing,test,allocation){const parts=testSegments(g,closing),total=meterMilli(test);if(!parts||!Number.isFinite(total))return {error:'Invalid rate boundary or testing litres'};let amount=0,used=0;const saved={};if(total>0&&parts.length>1&&Object.keys(allocation||{}).length!==parts.length)return {error:'Allocate testing litres for each rate period in Change Readings'};
-   for(const part of parts){if(part.rate===null||!Number.isFinite(Number(part.rate))||Number(part.rate)<=0)return {error:'Missing historical fuel rate'};const n=total===0?0:parts.length===1?total:meterMilli(allocation?.[part.key]);if(!Number.isFinite(n))return {error:'Allocate testing litres for each rate period in Change Readings'};if(n>part.to-part.from)return {error:'Testing exceeds rate-period meter movement'};used+=n;saved[part.key]=(n/1000).toFixed(3);amount+=(part.to-part.from-n)/1000*Number(part.rate);}
+ function calculateTest(g,closing,test,allocation){const parts=testSegments(g,closing),total=testMilli(test);if(!parts||!Number.isFinite(total))return {error:'Invalid rate boundary or testing litres'};let amount=0,used=0;const saved={};if(total>0&&parts.length>1&&Object.keys(allocation||{}).length!==parts.length)return {error:'Allocate testing litres for each rate period in Change Readings'};
+   for(const part of parts){if(part.rate===null||!Number.isFinite(Number(part.rate))||Number(part.rate)<=0)return {error:'Missing historical fuel rate'};const n=total===0?0:parts.length===1?total:testMilli(allocation?.[part.key]);if(!Number.isFinite(n))return {error:'Allocate testing litres for each rate period in Change Readings'};if(n>part.to-part.from)return {error:'Testing exceeds rate-period meter movement'};used+=n;saved[part.key]=(n/1000).toFixed(3);amount+=(part.to-part.from-n)/1000*Number(part.rate);}
    if(used!==total)return {error:'Rate-period testing must equal total testing litres'};return {amount:Math.round(amount*100)/100,allocation:saved};}
  function renderTestingPeriods(){const box=$('scTestingPeriods');const existing={};box.querySelectorAll('input[data-test-key]').forEach(n=>{(existing[n.dataset.assignment]??={})[n.dataset.testKey]=n.value;});box.replaceChildren();
    for(const tr of $('scReadingEditRows').querySelectorAll('tr[data-assignment]')){const g=state.data.guns.find(x=>String(x.assignment_id)===tr.dataset.assignment),closing=tr.querySelector('.sc-reading-closing').value,test=tr.querySelector('.sc-reading-testing').value;const parts=testSegments(g,closing);if(!parts||parts.length<2||!(Number(test)>0))continue;
      const wrap=mk('div','border rounded p-2 mb-2');wrap.append(mk('div','fw-semibold mb-1',g.name+' – Testing by rate period (total '+test+' L)'),mk('div','small text-muted mb-2','Enter actual testing for each period; enter 0 if none.'));
-     for(const part of parts){const row=mk('div','d-flex align-items-center justify-content-between gap-2 mb-1');const input=mk('input','form-control form-control-sm');input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min='0';input.max=((part.to-part.from)/1000).toFixed(3);input.step='.001';input.required=true;input.style.maxWidth='140px';input.dataset.assignment=String(g.assignment_id);input.dataset.testKey=part.key;input.value=existing[g.assignment_id]?.[part.key]??state.testingAllocations[g.assignment_id]?.[part.key]??'';const label=mk('label','small', (part.from/1000).toFixed(3)+' – '+(part.to/1000).toFixed(3)+' · '+(part.rate===null?'Rate missing':money(part.rate)+'/L'));input.id='scTestPeriod'+g.assignment_id+'_'+part.from+'_'+part.to;label.htmlFor=input.id;row.append(label,input);wrap.append(row);}box.append(wrap);
+     for(const part of parts){const row=mk('div','d-flex align-items-center justify-content-between gap-2 mb-1');const input=mk('input','form-control form-control-sm');input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min='0';input.max=((part.to-part.from)/1000).toFixed(3);input.step='.001';input.placeholder='0';input.style.maxWidth='140px';input.dataset.assignment=String(g.assignment_id);input.dataset.testKey=part.key;input.value=existing[g.assignment_id]?.[part.key]??state.testingAllocations[g.assignment_id]?.[part.key]??'';const label=mk('label','small', (part.from/1000).toFixed(3)+' – '+(part.to/1000).toFixed(3)+' · '+(part.rate===null?'Rate missing':money(part.rate)+'/L'));input.id='scTestPeriod'+g.assignment_id+'_'+part.from+'_'+part.to;label.htmlFor=input.id;row.append(label,input);wrap.append(row);}box.append(wrap);
    }
  }
  function account(){if(!state.data)return {lines:[],fuel:0,errors:[],expected:0,declared:0,diff:0,products:[]};
@@ -1299,7 +1300,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    state.data.guns.forEach((g,i)=>{const tr=mk('tr');tr.dataset.assignment=g.assignment_id;tr.append(mk('td','',i+1),mk('td','fw-semibold',g.name+' – '+g.fuel),mk('td','',g.opening));
      const cc=mk('td'),closing=mk('input','form-control form-control-sm sc-reading-closing');closing.type='text';closing.inputMode='decimal';closing.setAttribute('data-validation','number');closing.min=g.opening;closing.step='.001';closing.required=true;
      closing.value=$('scClosing'+g.assignment_id)?.value||'';cc.append(closing);tr.append(cc);
-     const tc=mk('td'),testing=mk('input','form-control form-control-sm sc-reading-testing');testing.type='text';testing.inputMode='decimal';testing.setAttribute('data-validation','number');testing.min=0;testing.step='.001';testing.required=true;
+     const tc=mk('td'),testing=mk('input','form-control form-control-sm sc-reading-testing');testing.type='text';testing.inputMode='decimal';testing.setAttribute('data-validation','number');testing.min=0;testing.step='.001';
      testing.placeholder='0';testing.value=blank0($('scTest'+g.assignment_id)?.value);tc.append(testing);tr.append(tc);body.append(tr);closing.addEventListener('input',renderTestingPeriods);testing.addEventListener('input',renderTestingPeriods);
    });renderTestingPeriods();$('scReadingError').textContent='';showOnly('scReadingsModal');
  }
@@ -1307,18 +1308,18 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    for(const tr of $('scReadingEditRows').querySelectorAll('tr[data-assignment]')){
      const g=state.data.guns.find(x=>String(x.assignment_id)===tr.dataset.assignment);
      const closing=tr.querySelector('.sc-reading-closing').value,testing=tr.querySelector('.sc-reading-testing').value;
-     const om=meterMilli(g.opening),cm=meterMilli(closing),tm=meterMilli(testing);
+     const om=meterMilli(g.opening),cm=meterMilli(closing),tm=testMilli(testing);
      if(!Number.isFinite(om)||!Number.isFinite(cm)||cm<om||!Number.isFinite(tm)||tm>cm-om){
-       $('scReadingError').textContent=g.name+': enter a valid closing meter (at least '+g.opening+') and testing litres not exceeding meter movement.';return;
+       notice(g.name+': enter a valid closing meter (at least '+g.opening+') and testing litres not exceeding meter movement.');return;
      }
      const boundary=(g.changes||[]).find(x=>meterMilli(x.meter)>cm);
-     if(boundary){$('scReadingError').textContent=g.name+': closing below recorded rate-change meter '+Number(boundary.meter).toFixed(3);return;}
-     const allocation={};$('scTestingPeriods').querySelectorAll('input[data-test-key]').forEach(n=>{if(n.dataset.assignment===String(g.assignment_id))allocation[n.dataset.testKey]=n.value;});const calc=calculateTest(g,closing,testing,allocation);if(calc.error){$('scReadingError').textContent=g.name+': '+calc.error;return;}updates.push({id:g.assignment_id,closing,testing,allocation:calc.allocation});
+     if(boundary){notice(g.name+': closing below recorded rate-change meter '+Number(boundary.meter).toFixed(3));return;}
+     const allocation={};$('scTestingPeriods').querySelectorAll('input[data-test-key]').forEach(n=>{if(n.dataset.assignment===String(g.assignment_id))allocation[n.dataset.testKey]=n.value;});const calc=calculateTest(g,closing,testing,allocation);if(calc.error){notice(g.name+': '+calc.error);return;}updates.push({id:g.assignment_id,closing,testing:testing.trim()||'0',allocation:calc.allocation});
    }
    for(const x of updates){$('scClosing'+x.id).value=x.closing;$('scTest'+x.id).value=x.testing;state.testingAllocations[x.id]=x.allocation;}
-   recalc();const a=account();if(a.errors.length){$('scReadingError').textContent=a.errors.join(' · ');return;}
+   recalc();const a=account();if(a.errors.length){notice(a.errors.join(' · '));return;}
    setBusy(true);try{const r=await api('save_draft',payload());modal('scReadingsModal').hide();notice(r.message,'success');await load(true);}
-   catch(err){$('scReadingError').textContent=err.message||'Could not save readings.';notice(err.message);}finally{setBusy(false);}
+   catch(err){notice(err.message||'Could not save readings.');}finally{setBusy(false);}
  }
  function renderRateRows(){const d=state.rateData;if(!d)return;const selected=new Set(state.data.guns.map(g=>Number(g.fuel_type_id)));
    const body=$('scRateRows');body.replaceChildren();for(const x of d.items.filter(x=>x.kind==='fuel'&&selected.has(Number(x.id)))){
