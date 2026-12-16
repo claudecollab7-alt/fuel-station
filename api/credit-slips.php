@@ -64,7 +64,7 @@ function cs_verify(PDO $db): void {
 function cs_business_stamp(string $date): string {return $date===cs_today()?cs_now():$date.' 23:59:59';}
 /** Resolve the closing-page duty; do not accept an arbitrary cashier or another branch. */
 function cs_closing_context(PDO $db,int $branch,string $date,string $ref,bool $write=false): array {
-    require_permission(DUTY_MENU_HEADER,ACTION_VIEW); // closing-page access; slip create/update/delete is checked on credit-slips.php
+    require_permission('cashiers-on-duty.php',$write?ACTION_UPDATE:ACTION_VIEW);
     $id=decryptReference($ref,'employee-shift');
     $q=$db->prepare('SELECT es.id,es.employee_id,es.started_at,es.ended_at,'.duty_shift_end_sql('es').' AS shift_end_at,es.status,es.operational_day_id,od.business_date,od.status AS day_status FROM employee_shifts es JOIN operational_days od ON od.id=es.operational_day_id WHERE es.id=? AND od.branch_id=?'.($write?' FOR UPDATE':''));
     $q->execute([$id,$branch]);$d=$q->fetch(PDO::FETCH_ASSOC);
@@ -187,7 +187,7 @@ function cs_post(PDO $db,array $access): never {
     if (!is_array($rows) || count($rows)<1 || count($rows)>50)cs_fail('Enter 1 to 50 valid credit slips.');
     $date=cs_valid_date($raw['date']??'');
     $closingRef=trim((string)($raw['shift_ref']??''));
-    if($closingRef!=='')require_permission(DUTY_MENU_HEADER,ACTION_VIEW);
+    if($closingRef!=='')require_permission('cashiers-on-duty.php',ACTION_UPDATE);
     $submitted=[];
     foreach ($rows as $k=>$r) {
         if (!is_array($r)) cs_fail('Invalid credit slip row.');

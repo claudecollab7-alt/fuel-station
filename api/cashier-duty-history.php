@@ -3,7 +3,7 @@
 declare(strict_types=1);
 require_once dirname(__DIR__) . '/include/bootstrap.php';
 
-$access = require_permission(DUTY_MENU_HISTORY, ACTION_VIEW);
+$access = require_permission('cashiers-on-duty.php', ACTION_VIEW_HISTORY);
 
 try {
     if (request_method() !== 'GET') {
@@ -92,12 +92,9 @@ try {
             'today' => $today, 'month' => $month, 'date' => $date,
             'marked' => $marked, 'shifts' => $shiftList, 'records' => $records,
             'allowed_actions' => array_map('intval', $access['actions']),
-            // Duty Header section actions decide Edit Duty and Reopen on this page.
-            'closing_actions' => array_map('intval', user_menu_actions($user, DUTY_MENU_HEADER)),
         ]);
     }
     if ($op === 'details') {
-        require_permission(DUTY_MENU_HISTORY, ACTION_VIEW_HISTORY); // View Details shows money figures
         $ref = (string)($_GET['shift_ref'] ?? '');
         try { $shiftId = decryptReference($ref, 'employee-shift'); } catch (RuntimeException $ex) { json_error('Invalid duty reference.', 422); }
         if ($shiftId <= 0) json_error('Invalid duty reference.', 422);

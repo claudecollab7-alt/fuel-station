@@ -24,7 +24,7 @@ function action_record(int $id): array
     $row['group_name'] =
         action_group_names()[$row['group_id']] ??
         ('Group ' . $row['group_id']);
-    $row['is_core'] = (int)$row['id'] <= ACTION_LAST_CORE;
+    $row['is_core'] = (int)$row['id'] <= ACTION_MANAGE_MENUS;
 
     return $row;
 }
@@ -200,7 +200,7 @@ if ($method === 'GET') {
         $filtered = (int)$countStmt->fetchColumn();
 
         $summaryParams = $params;
-        $summaryParams[':core_limit'] = (int)ACTION_LAST_CORE;
+        $summaryParams[':core_limit'] = (int)ACTION_MANAGE_MENUS;
 
         $summaryStmt = db()->prepare(
             'SELECT
@@ -278,7 +278,7 @@ if ($method === 'GET') {
                 'sort_order' => (int)$row['sort_order'],
                 'status' => (int)$row['status'],
                 'is_core' =>
-                    $id <= ACTION_LAST_CORE,
+                    $id <= ACTION_MANAGE_MENUS,
             ];
         }
 
@@ -521,7 +521,7 @@ if ($method === 'PATCH') {
         );
 
     if (
-        $id <= ACTION_LAST_CORE &&
+        $id <= ACTION_MANAGE_MENUS &&
         $status === 0
     ) {
         json_error(
