@@ -1,5 +1,5 @@
 -- Cashier duty permissions (Cashiers On Duty, Shift Closing, Duty History).
--- Import in phpMyAdmin; it is safe to import again (no duplicates, role grants are kept).
+-- Import ONCE in phpMyAdmin; it is safe to import again (nothing is overwritten or duplicated).
 -- Order: import this file first, then upload the new code. Existing
 -- sql/2026_12_16_credit_cash_given.sql is unrelated and keeps its own order.
 --
@@ -20,8 +20,7 @@ VALUES
   (56, 'Link Transaction', 'Link an existing transaction to a cashier duty.', 3, 56, 1, NULL, NULL, NOW(), NOW())
 ON DUPLICATE KEY UPDATE `id` = `id`;
 
--- Hidden section menus (show_in_sidebar = 0). Re-importing refreshes name, sort order and actions
--- of these 8 menus only (so an older import is corrected); nothing else is touched.
+-- Hidden section menus (show_in_sidebar = 0). Existing rows with the same path are left untouched.
 INSERT INTO `menus`
   (`parent_id`, `menu_name`, `menu_path`, `show_in_sidebar`, `active_menu_id`, `icon`, `menu_image`, `available_action_ids`, `sort_order`, `status`, `created_at`, `updated_at`)
 SELECT p.`id`, s.`menu_name`, s.`menu_path`, 0, p.`id`, 'users-round', NULL, s.`actions`, s.`sort_order`, 1, NOW(), NOW()
@@ -37,11 +36,7 @@ JOIN (
   UNION ALL SELECT 'Duty History',                  'cashier-duty-history.php',                           '1,9,45',    38
 ) s
 WHERE p.`menu_path` = 'cashiers-on-duty.php'
-ON DUPLICATE KEY UPDATE
-  `menu_name` = VALUES(`menu_name`),
-  `sort_order` = VALUES(`sort_order`),
-  `available_action_ids` = VALUES(`available_action_ids`),
-  `status` = 1;
+ON DUPLICATE KEY UPDATE `menus`.`id` = `menus`.`id`;
 
 -- Give the new menus to the plan roles that already own Cashiers On Duty.
 INSERT INTO `role_permissions` (`role_id`, `menu_id`, `action_ids`, `status`, `created_at`, `updated_at`)
