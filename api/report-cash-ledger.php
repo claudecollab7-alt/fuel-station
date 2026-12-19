@@ -48,13 +48,13 @@ try {
  else { $start=null; $balance=0; }
  $note=null;
  if($start===null){
-    $q=$db->prepare('SELECT MIN(business_date) FROM operational_days WHERE branch_id=?');$q->execute([$branch]);$start=(string)$q->fetchColumn();
-    if($start==='')json_success('Cash ledger loaded.',['rows'=>[],'note'=>'No business days found.']);exit;
- }
- if($to<$start)json_success('Cash ledger loaded.',['rows'=>[],'note'=>'Nothing to show: the cash opening balance is set as of '.($base['balance_date']??'').'. The ledger begins the next day.']);exit;
- if($from<$start){ $from_eff=$start; $note='The ledger begins on '.$start.($base?' (the day after the cash opening balance date '.$base['balance_date'].')':' (first business day)').'.'; } else $from_eff=$from;
- // Running balance must be computed from $start to $to, then only $from_eff..$to is returned.
+    $q=$db->prepare('SELECT MIN(business_date) FROM operational_days WHERE branch_id=?');$q->execute([$branch]);$first=(string)$q->fetchColumn();
+    $start=($first!==''&&$first<$from)?$first:$from;
+    $note='No cash opening balance is saved (Set Opening Balance > Cash Balance); the ledger starts at 0.00.';
+ } elseif($from<$start) $note='Dates on or before the cash opening balance date ('.$base['balance_date'].') show zeros; the ledger starts on '.$start.'.';
+ // Running balance is computed from $start to $to; every date from $from to $to is always returned.
  $p=[$branch,$start,$to];
+ if($to<$start)$p=[$branch,$to,$to];
 
  // 1) Cash handed over by cashiers at shift closing (closed duties only: shift closing status 2).
  $duty=cl_sum($db,'SELECT od.business_date AS d,SUM(ec.amount) AS amt FROM employee_cash_entries ec JOIN employee_shifts es ON es.id=ec.employee_shift_id JOIN cashier_shift_closings csc ON csc.shift_id=es.id AND csc.status=2 JOIN operational_days od ON od.id=es.operational_day_id WHERE ec.entry_type=2 AND od.branch_id=? AND od.business_date BETWEEN ? AND ? GROUP BY od.business_date',$p);
@@ -73,12 +73,20 @@ try {
  $deposit=[];
  if(cl_has($db,'day_book_bank_deposits'))$deposit=cl_sum($db,'SELECT od.business_date AS d,SUM(dp.amount) AS amt FROM day_book_bank_deposits dp JOIN operational_days od ON od.id=dp.operational_day_id AND od.branch_id=dp.branch_id WHERE dp.branch_id=? AND od.business_date BETWEEN ? AND ? AND dp.status=1 GROUP BY od.business_date',$p);
 
- $rows=[];$day=new DateTimeImmutable($start);$last=new DateTimeImmutable($to);$n=0;
- for(;$day<=$last;$day=$day->modify('+1 day')){
-    $d=$day->format('Y-m-d');$a=$duty[$d]??0;$b=$income[$d]??0;$c=$expense[$d]??0;$e=$deposit[$d]??0;
-    $open=$balance;$balance=$open+$a+$b-$c-$e;
-    if($d<$from_eff)continue;
-    $rows[]=['date'=>$d,'opening'=>cl_money($open),'duty_cash'=>cl_money($a),'incomes'=>cl_money($b),'expenses'=>cl_money($c),'bank_deposit'=>cl_money($e),'closing'=>cl_money($balance)];
+ $rows=[];$last=new DateTimeImmutable($to);
+ for($day=new DateTimeImmutable($from);$day<=$last;$day=$day->modify('+1 day')){
+    $d=$day->format('Y-m-d');
+    if($d<$start){$rows[]=['date'=>$d,'opening'=>'0.00','duty_cash'=>'0.00','incomes'=>'0.00','expenses'=>'0.00','bank_deposit'=>'0.00','closing'=>'0.00'];continue;}
+    break;
+ }
+ if($day<=$last){
+  // Carry the balance from $start up to $day, then emit each remaining date.
+  for($c=new DateTimeImmutable($start);$c<=$last;$c=$c->modify('+1 day')){
+    $d=$c->format('Y-m-d');$a=$duty[$d]??0;$b=$income[$d]??0;$x=$expense[$d]??0;$e=$deposit[$d]??0;
+    $open=$balance;$balance=$open+$a+$b-$x-$e;
+    if($d<$from)continue;
+    $rows[]=['date'=>$d,'opening'=>cl_money($open),'duty_cash'=>cl_money($a),'incomes'=>cl_money($b),'expenses'=>cl_money($x),'bank_deposit'=>cl_money($e),'closing'=>cl_money($balance)];
+  }
  }
  json_success('Cash ledger loaded.',['rows'=>$rows,'note'=>$note]);
 } catch(Throwable $e){if($e instanceof RuntimeException && $e->getCode()>=400 && $e->getCode()<500)json_error($e->getMessage(),$e->getCode());else{error_log('Cash ledger: '.$e->getMessage());json_error('Unable to load cash ledger report.',500);}}
