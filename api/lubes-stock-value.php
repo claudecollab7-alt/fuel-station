@@ -173,6 +173,8 @@ function lsv_report(PDO $db,int $branch,int $company,string $from,string $to,int
         'rate_note'=>'Rates use movement-derived moving weighted-average cost at each boundary when history is complete. Missing or inconsistent cost history falls back to current average cost and is flagged as estimated. Stock baselines do not change physical inventory.'];
 }
 
+// Library mode: report-profit.php defines LSV_LIBRARY to reuse lsv_report() without running this endpoint.
+if(defined('LSV_LIBRARY'))return;
 $method=request_method();
 $reportContext=($_GET['context']??'')==='cumulative_report';
 $permissionPage=$reportContext?'report-cumulative-lubes-sales.php':'lubes-stock-report.php';
