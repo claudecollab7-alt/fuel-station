@@ -135,13 +135,18 @@ function lc_report(PDO $db,int $branch,int $company,string $from,string $to,int 
 }
 
 $method=request_method();
+$reportContext=($_GET['context']??'')==='cumulative_report';
+$permissionPage=$reportContext?'report-cumulative-lubes-sales.php':'lubes-cumulative-sales.php';
 if($method==='GET'){
     $view=(string)($_GET['view']??'cumulative');
     if(!in_array($view,['cumulative','opening'],true))lc_error('Invalid report type.');
-    $access=require_permission('lubes-cumulative-sales.php',ACTION_VIEW);
+    $access=require_permission($permissionPage,ACTION_VIEW);
+    $openingActions=$reportContext?effective_actions_for_menu($access['user'],menu_by_path('lubes-cumulative-sales.php')):$access['actions'];
+    $canSetOpening=in_array(ACTION_UPDATE,$openingActions,true);
     [$branch,$company]=lc_scope($access['user']);
     $db=db();
     if($view==='opening'){
+        if(!$canSetOpening)lc_error('Opening stock update permission is required.',403);
         $reportFrom=lc_date($_GET['report_start_date']??date('Y-m-01'));
         $anchor=(new DateTimeImmutable($reportFrom))->modify('-1 day')->format('Y-m-d');
         $location=lc_location($_GET['location']??2);
@@ -158,10 +163,11 @@ if($method==='GET'){
     if($to>date('Y-m-d'))lc_error('Reports cannot end on a future date.');
     $location=lc_location($_GET['location']??2);
     $result=lc_report($db,$branch,$company,$from,$to,$location);
-    json_success('Lubes report loaded.',array_merge($result,['from'=>$from,'to'=>$to,'location'=>$location,'allowed_actions'=>$access['actions']]));
+    json_success('Lubes report loaded.',array_merge($result,['from'=>$from,'to'=>$to,'location'=>$location,'allowed_actions'=>$access['actions'],'can_set_opening'=>$canSetOpening]));
 }
 if($method!=='POST')lc_error('Method not allowed.',405);
 $data=request_data();if(($data['operation']??'')!=='set_opening')lc_error('Unsupported action.');
+if($reportContext)require_permission($permissionPage,ACTION_VIEW);
 $access=require_permission('lubes-cumulative-sales.php',ACTION_UPDATE);
 [$branch,$company]=lc_scope($access['user']);
 $start=lc_date($data['report_start_date']??'');

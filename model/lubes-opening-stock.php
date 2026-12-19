@@ -2,6 +2,33 @@
 /** Reusable Bootstrap modals for opening stock report baselines; no iframe or additional JS file. */
 declare(strict_types=1);
 ?>
+<style>
+/* Keep the form within Bootstrap's scrollable modal flex layout. */
+#lubeOpeningModal .modal-content {
+    min-height: 0;
+    max-height: 100%;
+    overflow: hidden;
+}
+#lubeOpeningModal .modal-header,
+#lubeOpeningModal .modal-footer {
+    flex: 0 0 auto;
+}
+#lubeOpeningModal #lubeOpeningForm {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    margin: 0;
+}
+#lubeOpeningModal #lubeOpeningForm > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+}
+</style>
 <div class="modal fade" id="lubeOpeningWarning" tabindex="-1" aria-labelledby="lubeOpeningWarningTitle" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
     <div class="modal-header"><h5 id="lubeOpeningWarningTitle" class="modal-title"><i data-lucide="alert-triangle"></i> Opening Stock Date</h5>

@@ -174,12 +174,15 @@ function lsv_report(PDO $db,int $branch,int $company,string $from,string $to,int
 }
 
 $method=request_method();
+$reportContext=($_GET['context']??'')==='cumulative_report';
+$permissionPage=$reportContext?'report-cumulative-lubes-sales.php':'lubes-stock-report.php';
 if($method==='GET'){
     $view=(string)($_GET['view']??'report');
     if(!in_array($view,['report','opening'],true))lsv_fail('Unknown view.');
-    $access=require_permission('lubes-stock-report.php',ACTION_VIEW);
+    $access=require_permission($permissionPage,ACTION_VIEW);
     [$branch,$company]=lsv_scope($access['user']);$db=db();lsv_schema($db);
     if($view==='opening'){
+        if($reportContext)lsv_fail('Use the opening stock module.',403);
         $day=lsv_date($_GET['snapshot_date']??'');
         if($day>date('Y-m-d'))lsv_fail('Opening snapshot date cannot be in the future.');
         $location=lsv_location($_GET['location']??2,false);
