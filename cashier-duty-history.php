@@ -370,24 +370,82 @@ function showDetails(d,editMode=false){const b=el('dhDetailsBody');b.replaceChil
 async function openDetails(ref,editMode=false){el('dhDetailsTitle').textContent=editMode?'Edit Duty':'Duty Details';el('dhDetailsBody').textContent='Loading…';lastDetail=null;bootstrap.Modal.getOrCreateInstance(el('dhDetailsModal')).show();try{const d=await getDetails(ref);lastDetail=d;showDetails(d,editMode);}catch(e){el('dhDetailsBody').textContent=e.message||'Unable to load duty details.';historyToast(e.message||'Unable to load duty details.');}}
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function printMarkup(d,detailed){
- const h=(label,val)=>'<tr><th>'+escapeHtml(label)+'</th><td>'+escapeHtml(val)+'</td></tr>';
- const summary=[h('Cashier',d.cashier),h('Duty Date',fmtDate(d.date)),h('Shift',d.shift),h('Started',d.started_at),h('Ended',d.ended_at||'On Duty'),h('Status',d.status),h('Net Collection Due',d.finalized?fmtMoney(d.expected):'Not finalized'),h('Actual Received',d.finalized?fmtMoney(d.declared):'Not finalized'),h('Difference',d.finalized?fmtMoney(d.difference):'Not finalized')].join('');
+ const station=String(d.company_name||d.branch_name||'Fuel Station').trim();
+ const branch=String(d.branch_name||'').trim();
+ const stationSub=branch&&branch!==station?'<div class="branch">'+escapeHtml(branch)+'</div>':'';
+ const field=(label,val)=>'<div class="field"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(val??'—')+'</strong></div>';
+ const fields=[field('Cashier',d.cashier),field('Duty Date',fmtDate(d.date)),field('Shift',d.shift),field('Status',d.status),
+   field('Started',d.started_at||'—'),field('Ended',d.ended_at||'On Duty')].join('');
+ const delta=Number(d.difference),diffLabel=!d.finalized?'Difference':delta<0?'Cashier Shortage':delta>0?'Cashier Excess':'Balanced';
+ const metric=(label,val,style='')=>'<div class="metric '+style+'"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(val)+'</strong></div>';
+ const totals=metric('Net Collection Due',d.finalized?fmtMoney(d.expected):'Not finalized')+
+   metric('Actual Received',d.finalized?fmtMoney(d.declared):'Not finalized')+
+   metric(diffLabel,d.finalized?fmtMoney(Math.abs(delta)):'Not finalized',d.finalized?(delta<0?'shortage':'excess'):'');
  let extra=printTable('Gun Readings & Fuel Sales',gunColumns,gunReportRows(d));
- if((d.credit_lines||[]).length)extra+=printTable('Credit Sales',creditColumns,creditReportRows(d));
- if(!d.finalized)extra+='<p>Final reconciliation is not available for this duty. Unverified sales values are shown as —.</p>';
- if(d.finalized&&d.breakdown?.length)extra+=printTable('Net Collection Breakdown',['Particulars','Amount'],collectionReportRows(d));
- if(detailed){
-   if(d.finalized)extra+=printTable('Declared Payments',['Payment Method','Amount'],(d.tenders||[]).map(t=>[t.name,fmtMoney(t.amount)]));
-   if(d.finalized&&d.cash_handovers!=null)extra+='<p>Cash handovers (included in actual receipts): '+escapeHtml(fmtMoney(d.cash_handovers))+'</p>';
+ if(d.finalized){
+   const breakdownRows=collectionReportRows(d);
+   const breakdown=printTable('Net Collection Breakdown',['Particulars','Amount'],breakdownRows.length?breakdownRows:[['Breakdown unavailable','—']]);
+   const payments=(d.tenders||[]).map(t=>[t.name,fmtMoney(t.amount)]);
+   if(payments.length)payments.push(['Total Received (saved)',fmtMoney(d.declared)]);
+   const paymentTable=printTable('Payment Summary',['Payment Method','Amount'],payments.length?payments:[['Declarations unavailable','—']]);
+   const cashRows=[['Cash Received / Handovers',fmtMoney(d.cash_handovers)],['Counted Cash',fmtMoney(d.cash_counted)],['Cash Without Denominations',fmtMoney(d.cash_uncounted)]];
+   const cashTable=printTable('Cash Summary',['Particulars','Amount'],cashRows);
+   const counts=Array.isArray(d.cash_denominations)?d.cash_denominations:[];
+   const denominationTable=counts.length?printTable('Cash Denominations',['Denom.','Count','Amount'],counts.map(x=>[fmtMoney(x.value),String(x.count),fmtMoney(Number(x.value)*Number(x.count))])):
+     '<p class="mini-note">Cash denominations: '+(Array.isArray(d.cash_denominations)?'None recorded.':'Unavailable for this saved duty.')+'</p>';
+   extra+='<div class="financial-grid"><section>'+breakdown+'</section><section>'+paymentTable+cashTable+denominationTable+'<p class="mini-note">Cash handovers are included in actual receipts; not added again.</p></section></div>';
+   if((d.credit_lines||[]).length)extra+=printTable('Credit Sales',creditColumns,creditReportRows(d));
    if((d.lube_lines||[]).length)extra+=printTable('Lubricant Sales',['Product','Qty','Rate','Amount'],d.lube_lines.map(x=>[x.name,fmtQty(x.qty),fmtMoney(x.rate),fmtMoney(x.amount)]));
-   if(d.notes)extra+='<p><strong>Notes:</strong> '+escapeHtml(d.notes)+'</p>';
+   if(d.notes)extra+='<p class="notes"><strong>Notes:</strong> '+escapeHtml(d.notes)+'</p>';
+ }else{
+   extra+='<p class="notes">Final reconciliation is not available for this duty. Unverified sales and cash values are shown as —.</p>';
  }
- return '<!doctype html><html><head><meta charset="utf-8"><title>'+escapeHtml(d.cashier)+' – Duty '+(detailed?'Details':'Summary')+'</title><style>body{font:14px Arial,sans-serif;margin:25px;color:#132d3a}h1{text-align:center;font-size:23px}h2{font-size:17px;margin-top:24px}table{width:100%;border-collapse:collapse;margin:13px 0}td,th{border:1px solid #bbc9d3;padding:8px;text-align:left}thead th{background:#22b4dc}tbody th{width:35%;background:#f3f7fa}.meta{text-align:center;color:#666;margin-bottom:15px}@media print{body{margin:6mm;font-size:11px}td,th{padding:5px;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}thead th{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><h1>Cashier Duty '+(detailed?'Details':'Summary')+'</h1><div class="meta">'+escapeHtml(fmtDate(d.date))+'</div><table>'+summary+'</table>'+extra+'</body></html>';
+ return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>'+escapeHtml(d.cashier)+' – Duty '+(detailed?'Details':'Summary')+'</title><style>'+
+ `@page{size:A4 portrait;margin:8mm}
+ *{box-sizing:border-box}
+ html,body{margin:0;padding:0;color:#142b37;font:9pt/1.2 Arial,sans-serif;background:#f3f5f7}
+ .sheet{width:194mm;max-width:100%;margin:8mm auto;padding:0;background:white}
+ header{text-align:center;padding:2mm 0 2.5mm;border-bottom:1.5pt solid #196477;margin-bottom:2.5mm}
+ h1{font-size:16pt;line-height:1.15;margin:0 0 1mm;overflow-wrap:anywhere}
+ .branch{font-size:10pt;color:#475761;font-weight:600;margin:0 0 1mm}
+ .report-title{font-size:10pt;font-weight:700;text-transform:uppercase;letter-spacing:.3pt}
+ .meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1mm 4mm;margin-bottom:2mm}
+ .field{display:flex;align-items:baseline;justify-content:space-between;gap:2mm;border-bottom:0.5pt solid #d5dce0;padding:1mm 0;min-width:0}
+ .field span{color:#43525a;flex:0 0 auto}.field strong{text-align:right;overflow-wrap:anywhere;min-width:0}
+ .totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:0.7pt solid #a9b9bf;margin:2mm 0 3mm;break-inside:avoid}
+ .metric{display:flex;flex-direction:column;gap:1mm;padding:1.8mm 2mm;border-right:.5pt solid #a9b9bf;min-width:0}
+ .metric:last-child{border-right:0}.metric span{font-size:8pt;color:#42525a}.metric strong{font-size:11pt;overflow-wrap:anywhere}
+ .excess strong{color:#15803d}.shortage strong{color:#b91c1c}
+ h2{font-size:10pt;line-height:1.2;margin:2.5mm 0 1mm;break-after:avoid}
+ table{width:100%;border-collapse:collapse;margin:0 0 1.8mm;table-layout:auto;font-size:8.25pt;line-height:1.18}
+ td,th{border:.5pt solid #acb8be;padding:1.05mm 1.3mm;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+ thead th{background:#dceef2;font-weight:700}
+ thead{display:table-header-group}tr{break-inside:avoid}
+ td:last-child,th:last-child{text-align:right}
+ .financial-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2.8mm;align-items:start}
+ .financial-grid section{min-width:0}.financial-grid td:last-child,.financial-grid th:last-child{white-space:nowrap}
+ .mini-note{font-size:7.5pt;color:#52636b;margin:1mm 0 2mm;overflow-wrap:anywhere}
+ .notes{margin:2mm 0;white-space:pre-wrap;overflow-wrap:anywhere}
+ @media screen{.sheet{padding:4mm;width:202mm;box-shadow:0 1px 9px #bac5cd}}
+ @media print{html,body{background:#fff;font-size:9pt}.sheet{width:194mm;max-width:none;margin:0 auto;padding:0;box-shadow:none;zoom:var(--print-zoom,1)}thead th,.metric strong{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+ `+'</style></head><body><main class="sheet" id="dutyPrintSheet"><header><h1>'+escapeHtml(station)+'</h1>'+stationSub+'<div class="report-title">Cashier Duty '+(detailed?'Details':'Summary')+'</div></header><div class="meta">'+fields+'</div><div class="totals">'+totals+'</div>'+extra+'</main></body></html>';
+}
+function fitDutyPrint(w){
+ const sheet=w.document.getElementById('dutyPrintSheet');if(!sheet)return;
+ // Measure at the A4 printable width. Use a conservative 278mm height for print margins.
+ const oldStyle=sheet.getAttribute('style');
+ sheet.style.setProperty('width','194mm');sheet.style.setProperty('padding','0');sheet.style.setProperty('max-width','none');
+ const height=sheet.getBoundingClientRect().height;
+ if(oldStyle===null)sheet.removeAttribute('style');else sheet.setAttribute('style',oldStyle);
+ const available=278*96/25.4;
+ // Keep very long duties readable instead of hiding lines or shrinking into tiny type.
+ const zoom=height>available?Math.max(.72,Math.min(1,available/height)):1;
+ sheet.style.setProperty('--print-zoom',String(zoom));
 }
 async function printRecord(ref,detailed){
  const w=window.open('about:blank','_blank');if(!w){error('Allow pop-ups to print duty records.');return;}
  w.document.write('<p style="font:16px Arial;padding:20px">Preparing duty report…</p>');w.document.close();
- try{const d=await getDetails(ref);w.document.open();w.document.write(printMarkup(d,detailed));w.document.close();w.focus();w.print();}
+ try{const d=await getDetails(ref);w.document.open();w.document.write(printMarkup(d,detailed));w.document.close();if(w.document.fonts?.ready)await w.document.fonts.ready;fitDutyPrint(w);w.focus();w.print();}
  catch(e){w.document.open();w.document.write('<p>Unable to load report. Please close this window.</p>');w.document.close();error(e.message||'Unable to print report.');historyToast(e.message||'Unable to print report.');}
 }
 document.addEventListener('DOMContentLoaded',()=>{

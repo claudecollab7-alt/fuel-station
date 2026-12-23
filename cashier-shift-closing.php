@@ -54,6 +54,35 @@ $pageTitle='Cashier Shift Closing';
 .shift-close-page .sc-ledger{border-radius:10px;padding:11px;margin-top:12px;background:var(--bs-body-bg,#fff);border:1px solid var(--bs-border-color,#dce4ee)}
 .shift-close-page .sc-ledger h5{font-weight:700;text-align:center;margin:0 0 10px}
 .shift-close-page .sc-table .form-control,.shift-close-page .sc-table .form-select{min-width:90px;max-width:none}
+/* Match the ERP's small input size; override global button dimensions only in this group. */
+.shift-close-page #scReadingsModal {
+  --sc-reading-height: var(--ui-control-sm-height,32px);
+  --sc-reading-radius: var(--ui-control-radius,var(--bs-border-radius,6px));
+  --sc-reading-border: var(--ui-control-border,var(--bs-border-color,#cbd5e1));
+}
+.shift-close-page #scReadingsModal .sc-reading-group {display:flex;align-items:stretch;flex-wrap:nowrap;gap:0;width:100%;min-width:0}
+.shift-close-page #scReadingsModal .sc-reading-group > .sc-reading-closing,
+.shift-close-page #scReadingsModal .sc-reading-testing {
+  box-sizing:border-box;height:var(--sc-reading-height)!important;min-height:var(--sc-reading-height)!important;
+}
+.shift-close-page #scReadingsModal .sc-reading-group > .sc-reading-closing {
+  flex:1 1 0%;width:1%;min-width:0;border-radius:var(--sc-reading-radius) 0 0 var(--sc-reading-radius)!important;
+}
+.shift-close-page #scReadingsModal .sc-reading-group > .sc-reading-copy {
+  box-sizing:border-box;flex:0 0 var(--sc-reading-height);width:var(--sc-reading-height);
+  height:var(--sc-reading-height)!important;min-height:var(--sc-reading-height)!important;
+  display:inline-flex;align-items:center;justify-content:center;padding:0!important;
+  margin:0 0 0 -1px!important;border:1px solid var(--sc-reading-border)!important;
+  border-radius:0 var(--sc-reading-radius) var(--sc-reading-radius) 0!important;
+  background:var(--ui-control-bg,var(--bs-body-bg,#fff));color:var(--ui-muted,var(--bs-secondary-color,#64748b));
+  box-shadow:none;
+}
+.shift-close-page #scReadingsModal .sc-reading-group > .sc-reading-copy:hover,
+.shift-close-page #scReadingsModal .sc-reading-group > .sc-reading-copy:focus-visible {
+  color:var(--primary,#0d6efd);background:var(--ui-surface-2,var(--bs-tertiary-bg,#f1f5f9));
+  border-color:var(--primary,#0d6efd)!important;z-index:3;
+}
+.shift-close-page #scReadingsModal .sc-reading-copy svg {display:block;width:16px;height:16px;flex-shrink:0}
 .shift-close-page .sc-pop .sc-pic{width:34px;height:34px;object-fit:contain}
 .shift-close-page .sc-mini-avatar{width:38px;height:38px;object-fit:cover;border-radius:50%;background:#deedf8}
 .shift-close-page .sc-denom-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px}
@@ -301,7 +330,7 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
  <h1>Cashier Shift Closing Page <img src="assets/img/shift/cashier.webp" alt="" class="sc-title-illustration"></h1>
  <a class="btn sc-green" href="cashier-duty-history.php"><i data-lucide="history"></i> Duty History</a>
 </div>
-<div id="scAlert" class="alert alert-danger" hidden role="alert"></div>
+<div id="scAlert" class="alert alert-danger" data-keep-inline hidden role="alert"></div>
 <div class="sc-tile sc-identity-panel"><div class="sc-tile-content">
  <div class="sc-identity">
   <img class="sc-avatar" id="scAvatar" src="assets/img/shift/cashier.webp" alt="Cashier avatar">
@@ -557,11 +586,11 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
  const state={testingAllocations:{},headerField:null,headerPending:null,headerEditable:false,data:null,allowed:[],adjustKind:'',busy:false,adjustToken:'',lubeToken:'',creditToken:'',master:null,rateData:null,denomTarget:null,cashRows:[],expenseTokens:{},tenderDetails:{},selectedMethod:null};
  const ref=new URLSearchParams(location.search).get('shift_ref')||'';
  let closingErrorToast=null,closingErrorText='';
- const notice=(txt,type='danger')=>{const n=$('scAlert');n.textContent=txt;n.hidden=!txt;n.className='alert alert-'+type;
+ const notice=(txt,type='danger')=>{const n=$('scAlert'),hasToast=typeof window.showToast==='function';n.hidden=hasToast||!txt;n.textContent=txt;n.className='alert alert-'+type;
    const live=closingErrorToast?.element?.isConnected&&!closingErrorToast.element.classList.contains('is-closing');
    if(txt&&type==='danger'&&live&&closingErrorText===txt)return;
    if(live)closingErrorToast.close();closingErrorToast=null;closingErrorText='';
-   if(!txt||!window.showToast)return;
+   if(!txt||!hasToast)return;
    const toast=window.showToast(txt,{type,duration:type==='danger'?0:4,title:type==='danger'?'Shift Closing Error':undefined});
    if(type==='danger'){closingErrorToast=toast;closingErrorText=txt;}
  };
@@ -851,7 +880,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
  }
    $('scFuelTotal').textContent=money(a.fuel);$('scExpected').textContent=money(a.expected);$('scDeclared').textContent=money(a.declared);$('scGrand').textContent=money(a.expected);
    $('scDifference').textContent=money(Math.abs(a.diff));$('scDifferenceLabel').textContent=Math.abs(a.diff)<0.009?'Cashier Shortage Amt:':a.diff<0?'Cashier Shortage Amt:':'Cashier Excess Amt:';
-   $('scDifference').style.color=Math.abs(a.diff)<0.009?'#15803d':'#dc2626';
+   $('scDifference').style.color=a.diff<=-0.009?'#dc2626':'#15803d';
    $('scMeterNote').textContent=a.errors.join(' · ');$('scFinalWarning').textContent=a.expected<0?'Accountable amount is negative – check linked transactions and readings.':a.errors.length?'Resolve the meter warnings before ending duty.':'';
    const p=$('scProducts');p.replaceChildren();for(const [idx,i] of a.products.entries()){const tr=mk('tr');[idx+1,i.fuel,i.litres.toFixed(3),money(i.amount)].forEach(t=>tr.append(mk('td','',t)));p.append(tr);}
    if(!a.products.length){const tr=mk('tr'),td=mk('td','text-muted','No readings');td.colSpan=4;tr.append(td);p.append(tr);}
@@ -1299,10 +1328,18 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
  function openReadings(){if(!edit()||state.busy)return;const body=$('scReadingEditRows');body.replaceChildren();$('scTestingPeriods').replaceChildren();
    state.data.guns.forEach((g,i)=>{const tr=mk('tr');tr.dataset.assignment=g.assignment_id;tr.append(mk('td','',i+1),mk('td','fw-semibold',g.name+' – '+g.fuel),mk('td','',g.opening));
      const cc=mk('td'),closing=mk('input','form-control form-control-sm sc-reading-closing');closing.type='text';closing.inputMode='decimal';closing.setAttribute('data-validation','number');closing.min=g.opening;closing.step='.001';closing.required=true;
-     closing.value=$('scClosing'+g.assignment_id)?.value||'';cc.append(closing);tr.append(cc);
+     closing.value=$('scClosing'+g.assignment_id)?.value||'';
+     const closingGroup=mk('div','input-group input-group-sm flex-nowrap sc-reading-group'),copyReading=mk('button','btn btn-outline-secondary sc-reading-copy'),copyIcon=mk('i');
+     copyReading.type='button';copyReading.title='Copy opening reading to closing reading';copyReading.setAttribute('aria-label','Copy opening reading for '+g.name);copyIcon.setAttribute('data-lucide','copy');copyIcon.setAttribute('aria-hidden','true');copyReading.append(copyIcon);
+     copyReading.addEventListener('click',()=>{
+       if(!edit()||state.busy)return;
+       if(!Number.isFinite(meterMilli(g.opening))){notice(g.name+': missing or invalid opening meter reading.');return;}
+       closing.value=String(g.opening);closing.dispatchEvent(new Event('input',{bubbles:true}));closing.focus();
+     });
+     closingGroup.append(closing,copyReading);cc.append(closingGroup);tr.append(cc);
      const tc=mk('td'),testing=mk('input','form-control form-control-sm sc-reading-testing');testing.type='text';testing.inputMode='decimal';testing.setAttribute('data-validation','number');testing.min=0;testing.step='.001';
      testing.placeholder='0';testing.value=blank0($('scTest'+g.assignment_id)?.value);tc.append(testing);tr.append(tc);body.append(tr);closing.addEventListener('input',renderTestingPeriods);testing.addEventListener('input',renderTestingPeriods);
-   });renderTestingPeriods();$('scReadingError').textContent='';showOnly('scReadingsModal');
+   });renderTestingPeriods();$('scReadingError').textContent='';showOnly('scReadingsModal');ic();
  }
  async function submitReadings(e){e.preventDefault();if(!edit()||state.busy)return;const updates=[];
    for(const tr of $('scReadingEditRows').querySelectorAll('tr[data-assignment]')){

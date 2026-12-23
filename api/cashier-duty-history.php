@@ -15,7 +15,7 @@ try {
         json_error('Select an active branch account.', 403);
     }
     $branchId = (int)$user['branch_id'];
-    $check = $db->prepare('SELECT b.id,b.company_id FROM branches b JOIN companies c ON c.id=b.company_id AND c.status=1 WHERE b.id=? AND b.status=1 LIMIT 1');
+    $check = $db->prepare('SELECT b.id,b.company_id,b.branch_name,c.company_name FROM branches b JOIN companies c ON c.id=b.company_id AND c.status=1 WHERE b.id=? AND b.status=1 LIMIT 1');
     $check->execute([$branchId]);
     $branch = $check->fetch(PDO::FETCH_ASSOC);
     if (!$branch) json_error('This branch is inactive.', 403);
@@ -203,7 +203,27 @@ try {
                 $tenders[] = ['name'=>$methodNames[(string)$id], 'amount'=>(float)$amount];
             }
         }
+        // Cash summary is read from the same finalized snapshot as the duty totals.
+        // Older snapshots may not contain denomination data; keep those values unavailable.
+        $cashReceived = $final ? $number($money['cash_handovers'] ?? null) : null;
+        $cashCounted = $final ? $number($money['cash_counted'] ?? null) : null;
+        $cashDenominations = null;
+        if ($final && is_array($money['cash_denominations'] ?? null)) {
+            $cashDenominations = [];
+            foreach ($money['cash_denominations'] as $value => $count) {
+                if (is_numeric($value) && (float)$value > 0 && is_numeric($count)
+                    && (float)$count > 0 && (float)$count === floor((float)$count)) {
+                    $cashDenominations[] = ['value'=>(float)$value, 'count'=>(int)$count];
+                }
+            }
+            usort($cashDenominations, static fn(array $a, array $b): int => $b['value'] <=> $a['value']);
+        }
         json_success('Duty details loaded.', [
+            'company_name' => (string)$branch['company_name'],
+            'branch_name' => (string)$branch['branch_name'],
+            'cash_counted' => $cashCounted,
+            'cash_uncounted' => $cashReceived !== null && $cashCounted !== null ? round($cashReceived - $cashCounted, 2) : null,
+            'cash_denominations' => $cashDenominations,
             'ref' => $ref, 'cashier' => (string)$row['cashier'],
             'mobile' => (string)($row['mobile'] ?? ''),
             'date' => (string)$row['business_date'], 'shift' => (string)$row['shift_name'],
@@ -218,7 +238,7 @@ try {
             'notes' => $final ? (string)($row['notes'] ?? '') : '',
             'fuel_sales_qty' => $number($fuel['litres'] ?? null),
             'fuel_sales_amount' => $number($fuel['total'] ?? null),
-            'guns' => $guns, 'tenders' => $tenders, 'breakdown'=>$breakdown, 'cash_handovers'=>$final ? $number($money['cash_handovers'] ?? null) : null, 'credit_lines'=>$creditLines, 'lube_lines'=>$lubeLines,
+            'guns' => $guns, 'tenders' => $tenders, 'breakdown'=>$breakdown, 'cash_handovers'=>$cashReceived, 'credit_lines'=>$creditLines, 'lube_lines'=>$lubeLines,
         ]);
     }
     json_error('Unsupported history operation.', 422);
