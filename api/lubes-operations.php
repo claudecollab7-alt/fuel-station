@@ -300,8 +300,8 @@ try {
    if($custom){$cgst=lo_amount($cgst??0,'CGST rate',50);$sgst=lo_amount($sgst??0,'SGST rate',50);if($cgst+$sgst>100)lo_fail('Combined GST rate cannot exceed 100%.');}
    $raw=$data['items']??[];if(!is_array($raw)||count($raw)<1||count($raw)>200)lo_fail('Enter purchased lubricant quantities.');$items=[];
    foreach($raw as $r){if(!is_array($r))lo_fail('Invalid purchase row.');$id=lo_ref($r['ref']??'');if(isset($items[$id]))lo_fail('Same product used twice in purchase.');
-     $boxes=filter_var($r['boxes']??0,FILTER_VALIDATE_INT);if($boxes===false||$boxes<0||$boxes>100000)lo_fail('Invalid box count.');
-     $pieces=lo_amount($r['pieces']??0,'loose pieces',9999999,3);$rate=lo_amount($r['rate']??0,'purchase rate',9999999,4);$discount=lo_amount($r['discount']??0,'discount',99999999);
+     $boxes=filter_var(trim((string)($r['boxes']??''))===''?0:$r['boxes'],FILTER_VALIDATE_INT);if($boxes===false||$boxes<0||$boxes>100000)lo_fail('Invalid box count.');
+     $pieces=lo_amount(trim((string)($r['pieces']??''))===''?0:$r['pieces'],'loose pieces',9999999,3);$rate=lo_amount(trim((string)($r['rate']??''))===''?0:$r['rate'],'purchase rate',9999999,4);$discount=lo_amount(trim((string)($r['discount']??''))===''?0:$r['discount'],'discount',99999999);
      $items[$id]=compact('boxes','pieces','rate','discount');}
    ksort($items,SORT_NUMERIC);
    $db->beginTransaction();try{
