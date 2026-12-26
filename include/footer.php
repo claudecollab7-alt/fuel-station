@@ -11,3 +11,19 @@ require_once __DIR__ . '/web-config.php';
 </footer>
 <?php require_once __DIR__ . '/modal.php'; ?>
 <script src="assets/js/validation.js" data-numeric-only></script>
+
+<script>
+/* Hide decorative images whose file is missing so no broken-image icon shows. */
+(function () {
+    'use strict';
+    function hideIfBroken(img) {
+        if (img && img.tagName === 'IMG' && (img.getAttribute('alt') || '') === '') {
+            img.style.visibility = 'hidden';
+        }
+    }
+    document.addEventListener('error', function (e) { hideIfBroken(e.target); }, true);
+    document.querySelectorAll('img').forEach(function (img) {
+        if (img.complete && img.naturalWidth === 0 && img.getAttribute('src')) { hideIfBroken(img); }
+    });
+})();
+</script>

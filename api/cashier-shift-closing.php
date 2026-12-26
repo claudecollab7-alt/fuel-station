@@ -1259,5 +1259,6 @@ try{
 
 }catch(Throwable $e){if(isset($db)&&$db instanceof PDO&&$db->inTransaction())$db->rollBack();
     if($e instanceof RuntimeException && $e->getCode()>=400 && $e->getCode()<600)json_error($e->getMessage(),(int)$e->getCode());
+    if($e instanceof RuntimeException && strpos($e->getMessage(),'Invalid encrypted reference')===0)json_error('Invalid or missing reference.',422);
     $ticket=bin2hex(random_bytes(6));error_log('[Shift closing '.$ticket.'] '.$e->getMessage().' in '.$e->getFile().':'.$e->getLine());json_error('Shift closing server error (api/cashier-shift-closing.php). Reference: '.$ticket.'. Contact support with this reference.',500);
 }
