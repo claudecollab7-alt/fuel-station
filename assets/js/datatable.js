@@ -573,19 +573,17 @@
                     fs.setAttribute("count", fs.children.length);
                     return fs.children.length - 1;
                 }
-                function addXf(fontId) {
+                function addXf(fontId, wrap) {
                     var xs = styles.getElementsByTagName("cellXfs")[0];
                     var x = styles.createElementNS(sns, "xf");
                     x.setAttribute("numFmtId", "0"); x.setAttribute("fontId", String(fontId)); x.setAttribute("fillId", "0");
                     x.setAttribute("borderId", "0"); x.setAttribute("xfId", "0"); x.setAttribute("applyFont", "1"); x.setAttribute("applyFill", "1"); x.setAttribute("applyBorder", "1"); x.setAttribute("applyAlignment", "1");
-                    var al = styles.createElementNS(sns, "alignment"); al.setAttribute("horizontal", "center"); al.setAttribute("vertical", "center");
+                    var al = styles.createElementNS(sns, "alignment"); al.setAttribute("horizontal", "center"); al.setAttribute("vertical", "center"); if (wrap) al.setAttribute("wrapText", "1");
                     x.appendChild(al); xs.appendChild(x);
                     xs.setAttribute("count", xs.children.length);
                     return String(xs.children.length - 1);
                 }
-                var sName = addXf(addFont('<b/><sz val="16"/><name val="Arial"/>'));
-                var sPlain = addXf(addFont('<sz val="11"/><name val="Arial"/>'));
-                var sRed = addXf(addFont('<b/><sz val="13"/><color rgb="FFD00000"/><name val="Arial"/>'));
+                var sBlock = addXf(addFont('<sz val="11"/><name val="Arial"/>'), true);
                 var data = sheet.getElementsByTagName("sheetData")[0];
                 var existing = Array.prototype.slice.call(data.getElementsByTagName("row"));
                 if (existing.length && title && existing[0].textContent.indexOf(title) === 0) data.removeChild(existing.shift());
@@ -594,11 +592,11 @@
                 var ncols = 1;
                 existing.forEach(function (row) { ncols = Math.max(ncols, row.getElementsByTagName("c").length); });
                 var headerRows = [];
-                if (h.business_name) headerRows.push({ t: h.business_name, s: sName });
-                if (h.gst_number) headerRows.push({ t: "GST NO: " + h.gst_number, s: sPlain });
-                if (h.phone) headerRows.push({ t: "Phone: " + h.phone, s: sPlain });
-                if (title) headerRows.push({ t: title, s: sRed });
-                if (period) headerRows.push({ t: period, s: sPlain });
+                if (h.business_name) headerRows.push({ t: h.business_name, b: 1, sz: 16, ht: 24 });
+                if (h.gst_number) headerRows.push({ t: "GST NO: " + h.gst_number, sz: 11, ht: 16 });
+                if (h.phone) headerRows.push({ t: "Phone: " + h.phone, sz: 11, ht: 16 });
+                if (title) headerRows.push({ t: title, b: 1, sz: 13, red: 1, ht: 20 });
+                if (period) headerRows.push({ t: period, sz: 11, ht: 16 });
                 var shift = headerRows.length;
                 var firstR = existing.length ? Number(existing[0].getAttribute("r")) : 1;
                 existing.forEach(function (row) {
@@ -612,17 +610,24 @@
                 var ref = data.firstChild;
                 var lastCol = ""; (function () { var n = ncols; while (n > 0) { var m = (n - 1) % 26; lastCol = String.fromCharCode(65 + m) + lastCol; n = Math.floor((n - 1) / 26); } })();
                 var mergeXml = "";
+                // One merged block (A1 .. last column, last header row); every line is a rich-text run inside A1.
+                var runs = headerRows.map(function (hr, i) {
+                    return "<r><rPr>" + (hr.b ? "<b/>" : "") + '<sz val="' + hr.sz + '"/>' + (hr.red ? '<color rgb="FFD00000"/>' : "") +
+                        '<rFont val="Arial"/></rPr><t xml:space="preserve">' + escHtml(hr.t) + (i < headerRows.length - 1 ? "\n" : "") + "</t></r>";
+                }).join("");
                 headerRows.forEach(function (hr, i) {
                     var row = sheet.createElementNS(ns, "row"); row.setAttribute("r", String(i + 1));
-                    var cell = sheet.createElementNS(ns, "c"); cell.setAttribute("r", "A" + (i + 1)); cell.setAttribute("t", "inlineStr"); cell.setAttribute("s", hr.s);
-                    var is = sheet.createElementNS(ns, "is"); var tt = sheet.createElementNS(ns, "t"); tt.textContent = hr.t;
-                    is.appendChild(tt); cell.appendChild(is); row.appendChild(cell);
+                    row.setAttribute("ht", String(hr.ht)); row.setAttribute("customHeight", "1");
+                    if (i === 0) {
+                        var cell = sheet.createElementNS(ns, "c"); cell.setAttribute("r", "A1"); cell.setAttribute("t", "inlineStr"); cell.setAttribute("s", sBlock);
+                        var is = sheet.createElementNS(ns, "is"); is.innerHTML = runs;
+                        cell.appendChild(is); row.appendChild(cell);
+                    }
                     data.insertBefore(row, ref);
-                    if (ncols > 1) mergeXml += '<mergeCell ref="A' + (i + 1) + ":" + lastCol + (i + 1) + '"/>';
                 });
-                if (mergeXml) {
-                    var mc = sheet.createElementNS(ns, "mergeCells"); mc.innerHTML = mergeXml;
-                    mc.setAttribute("count", String(headerRows.length));
+                if (headerRows.length && (ncols > 1 || headerRows.length > 1)) {
+                    var mc = sheet.createElementNS(ns, "mergeCells"); mc.innerHTML = '<mergeCell ref="A1:' + lastCol + headerRows.length + '"/>';
+                    mc.setAttribute("count", "1");
                     var after = data.nextSibling;
                     if (after && after.nodeName === "autoFilter") after = after.nextSibling;
                     data.parentNode.insertBefore(mc, after);

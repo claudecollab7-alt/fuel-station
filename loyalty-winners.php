@@ -41,7 +41,7 @@ $headScripts = [
             <script src="assets/js/app.js"></script>
             <script src="assets/js/theme.js"></script>
             <script src="assets/js/layout.js"></script>
-            <script src="assets/js/datatable.js?v=20261229e"></script>
+            <script src="assets/js/datatable.js?v=20261229f"></script>
 
             <div id="lwMessage" class="alert alert-danger mb-3" role="alert" hidden></div>
 

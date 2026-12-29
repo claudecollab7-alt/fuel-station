@@ -58,7 +58,7 @@ $invoicePage=is_file(__DIR__.'/credit-invoices.php');
 <script src="assets/js/theme.js"></script>
 <script src="assets/js/layout.js"></script>
 <script src="assets/js/global-select.js"></script>
-<script src="assets/js/datatable.js?v=20261229e"></script>
+<script src="assets/js/datatable.js?v=20261229f"></script>
 
 <div class="card mb-3"><div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-2">
   <div class="cl-heading"><img src="assets/img/menu/report-credit-ledger.webp" alt="" onerror="this.hidden=true"><h1>Credit Customer Ledger</h1></div>

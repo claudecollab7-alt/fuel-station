@@ -357,7 +357,7 @@ $pageTitle='Daily Summary Report';
 <script src="assets/js/app.js"></script>
 <script src="assets/js/theme.js"></script>
 <script src="assets/js/layout.js"></script>
-<script src="assets/js/datatable.js?v=20261229e"></script>
+<script src="assets/js/datatable.js?v=20261229f"></script>
 
 <div class="dsr-top card mb-3">
   <div class="card-body">

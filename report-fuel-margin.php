@@ -21,7 +21,7 @@ $pageTitle='Fuel Margins Report';
 @media(max-width:1100px){.fm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.fm-filter,.fm-grid{grid-template-columns:1fr}}
 </style></head><body><div class="app-shell"><?php require __DIR__.'/include/sidebar.php'; ?><main class="main-stage"><?php require __DIR__.'/include/topbar.php'; ?>
 <section class="page-content fm">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229e"></script><script src="assets/js/global-select.js"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229f"></script><script src="assets/js/global-select.js"></script>
 <div class="card mb-3"><div class="card-body"><div class="fm-heading"><img src="assets/img/menu/report-fuel-margin.webp" alt=""><h1>Fuel Margins Report</h1></div></div></div>
 <div id="fmError" class="alert alert-danger" hidden role="alert"></div>
 <div id="fmContent" hidden>

@@ -23,7 +23,7 @@ $headScripts = [
 <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
 <?php foreach ($headScripts as $src): ?><script src="<?= web_h($src) ?>"></script><?php endforeach; ?></head>
 <body><div class="app-shell"><?php require __DIR__ . '/include/sidebar.php'; ?><main class="main-stage"><?php require __DIR__ . '/include/topbar.php'; ?><section class="page-content">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229e"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229f"></script>
 
 <div class="page-head"><div><h1>Loan Payment History</h1></div><strong class="fs-5" id="lphTotal">₹0.00</strong></div>
 <div class="card mb-3"><div class="card-body">
