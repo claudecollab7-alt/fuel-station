@@ -44,7 +44,7 @@ $headScripts = ['https://code.jquery.com/jquery-3.7.1.min.js', 'https://cdn.data
                 <script src="assets/js/theme.js"></script>
                 <script src="assets/js/layout.js"></script>
                 <script src="assets/js/global-select.js"></script>
-                <script src="assets/js/datatable.js?v=20261229d"></script>
+                <script src="assets/js/datatable.js?v=20261229e"></script>
                 <div class="page-head">
                     <div>
                         <h1>Loan Ledger</h1>

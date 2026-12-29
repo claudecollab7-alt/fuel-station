@@ -505,7 +505,24 @@
             title = String(title || "").replace(/\*/g, "");
             var period = exportPeriod();
             var lines = [h.business_name || "", h.gst_number ? "GST NO: " + h.gst_number : "", h.phone ? "Phone: " + h.phone : ""].filter(Boolean);
-            if (kind === "pdf") {
+            if (kind === "csv" || kind === "copy") {
+                var nl = String(a).indexOf("\r\n") >= 0 ? "\r\n" : "\n";
+                var out = String(a);
+                if (kind === "copy" && title) {
+                    // Copy already prepends the title; the header block carries it instead.
+                    var lead = title + nl + nl;
+                    if (out.indexOf(lead) === 0) out = out.slice(lead.length);
+                }
+                var hl = [h.business_name, h.gst_number ? "GST NO: " + h.gst_number : "", h.phone ? "Phone: " + h.phone : "", title, period].filter(Boolean);
+                if (hl.length) {
+                    var q = (b && b.fieldBoundary) || '"';
+                    var block = kind === "csv"
+                        ? hl.map(function (t) { return q + String(t).split(q).join(q + q) + q; }).join(nl)
+                        : hl.join(nl);
+                    out = block + nl + (kind === "copy" ? nl : "") + out;
+                }
+                a = out;
+            } else if (kind === "pdf") {
                 var doc = a;
                 var content = doc.content;
                 // Drop the default centred title paragraph; the header carries it.
@@ -553,18 +570,18 @@
                 function addFont(inner) {
                     var fs = styles.getElementsByTagName("fonts")[0];
                     var f = styles.createElementNS(sns, "font"); f.innerHTML = inner; fs.appendChild(f);
-                    fs.setAttribute("count", fs.getElementsByTagName("font").length);
-                    return fs.getElementsByTagName("font").length - 1;
+                    fs.setAttribute("count", fs.children.length);
+                    return fs.children.length - 1;
                 }
                 function addXf(fontId) {
                     var xs = styles.getElementsByTagName("cellXfs")[0];
                     var x = styles.createElementNS(sns, "xf");
                     x.setAttribute("numFmtId", "0"); x.setAttribute("fontId", String(fontId)); x.setAttribute("fillId", "0");
-                    x.setAttribute("borderId", "0"); x.setAttribute("applyFont", "1"); x.setAttribute("applyAlignment", "1");
+                    x.setAttribute("borderId", "0"); x.setAttribute("xfId", "0"); x.setAttribute("applyFont", "1"); x.setAttribute("applyFill", "1"); x.setAttribute("applyBorder", "1"); x.setAttribute("applyAlignment", "1");
                     var al = styles.createElementNS(sns, "alignment"); al.setAttribute("horizontal", "center"); al.setAttribute("vertical", "center");
                     x.appendChild(al); xs.appendChild(x);
-                    xs.setAttribute("count", xs.getElementsByTagName("xf").length);
-                    return String(xs.getElementsByTagName("xf").length - 1);
+                    xs.setAttribute("count", xs.children.length);
+                    return String(xs.children.length - 1);
                 }
                 var sName = addXf(addFont('<b/><sz val="16"/><name val="Arial"/>'));
                 var sPlain = addXf(addFont('<sz val="11"/><name val="Arial"/>'));
@@ -615,33 +632,23 @@
                 }
             }
             if (typeof userCustomize === "function") userCustomize.apply(this, arguments);
+            if (kind === "csv" || kind === "copy") return a;
         };
     }
     function withExportHeader(config) {
         if (!config || typeof config !== "object") return config;
-        var kind = config.extend === "pdfHtml5" ? "pdf" : config.extend === "excelHtml5" ? "excel" : config.extend === "print" ? "print" : null;
+        var kind = { pdfHtml5: "pdf", excelHtml5: "excel", print: "print", csvHtml5: "csv", copyHtml5: "copy" }[config.extend] || null;
         if (!kind) return config;
         var copy = $.extend({}, config);
         copy.customize = customizeExport(kind, config.customize);
-        if (kind === "print" || kind === "pdf") {
-            var origAction = config.action;
-            copy.action = function (e, dt, node, cfg) {
-                var self = this, args = arguments;
-                loadExportHeader().then(function () {
-                    if (typeof origAction === "function") origAction.apply(self, args);
-                    else if ($.fn.dataTable.ext.buttons[config.extend]) $.fn.dataTable.ext.buttons[config.extend].action.apply(self, args);
-                });
-            };
-        } else {
-            var origAction2 = config.action;
-            copy.action = function () {
-                var self = this, args = arguments;
-                loadExportHeader().then(function () {
-                    if (typeof origAction2 === "function") origAction2.apply(self, args);
-                    else $.fn.dataTable.ext.buttons.excelHtml5.action.apply(self, args);
-                });
-            };
-        }
+        var origAction = config.action;
+        copy.action = function () {
+            var self = this, args = arguments;
+            loadExportHeader().then(function () {
+                if (typeof origAction === "function") origAction.apply(self, args);
+                else $.fn.dataTable.ext.buttons[config.extend].action.apply(self, args);
+            });
+        };
         return copy;
     }
 

@@ -21,7 +21,7 @@ $common='assets/img/common/';
 <main class="main-stage"><?php require __DIR__.'/include/topbar.php'; ?>
 <section class="page-content">
 <script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script>
-<script src="assets/js/datatable.js?v=20261229d"></script>
+<script src="assets/js/datatable.js?v=20261229e"></script>
 <!-- ERP page-head / right-aligned actions: uses the latest shared style.css. -->
 <div class="page-head">
   <div><h1 class="oer-visual-heading"><img class="oer-icon" src="<?=web_h($common.'ledger.webp')?>" alt="" aria-hidden="true" width="38" height="38"><span>Office Expenses</span></h1></div>

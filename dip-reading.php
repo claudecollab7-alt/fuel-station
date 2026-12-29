@@ -19,7 +19,7 @@ $pageTitle='Tank Dip Status';
 <?php require __DIR__.'/include/sidebar.php'; ?>
 <main class="main-stage"><?php require __DIR__.'/include/topbar.php'; ?>
 <section class="page-content">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229d"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229e"></script>
 <div class="page-head dip-head">
   <div class="d-flex align-items-center gap-2"><span class="dip-page-icon"><i data-lucide="fuel"></i></span><h1>Tank Dip Status</h1><a href="bunk-tanks.php" class="btn btn-sm btn-outline-secondary" title="Tank Settings" aria-label="Tank Settings"><i data-lucide="settings"></i></a></div>
   <div class="buttons ms-auto justify-content-end">

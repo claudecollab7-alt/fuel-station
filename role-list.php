@@ -101,7 +101,7 @@ $headScripts = [
 <script src="assets/js/layout.js"></script>
 <script src="assets/js/global-select.js"></script>
 
-<script src="assets/js/datatable.js?v=20261229d"></script>
+<script src="assets/js/datatable.js?v=20261229e"></script>
 
 
 

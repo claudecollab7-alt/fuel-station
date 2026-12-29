@@ -26,7 +26,7 @@ $pageTitle='Credit Sales Report';
 @media(max-width:575px){.csr .app-datatable .app-table-toolbar{flex-wrap:wrap!important}.csr .app-datatable .csr-table-search{flex:1 1 100%;margin-left:0}.csr .csr-table-search .app-table-search-label{max-width:none}}
 </style></head><body><div class="app-shell"><?php require __DIR__.'/include/sidebar.php'; ?><main class="main-stage"><?php require __DIR__.'/include/topbar.php'; ?>
 <section class="page-content csr">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229d"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229e"></script>
 <div class="csr-screen">
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="csr-heading"><img src="assets/img/common/credit-sales.webp" alt=""> Credit Sales Report <span id="csrTotal">: ₹ 0.00</span></h1><a id="csrBack" class="btn btn-outline-secondary" href="dsr.php"><i data-lucide="arrow-left"></i> Back to DSR</a></div>
 <div class="card mb-3"><div class="card-body"><form id="csrForm"><div class="csr-filters">
