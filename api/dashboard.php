@@ -8,6 +8,23 @@ $pdo = db();
 header('Cache-Control: private, no-store, max-age=0');
 $isPlatform = (int)($user['role_type'] ?? 0) === 2;
 
+// Branch dashboard metadata; existing DSR/report endpoints retain their own permissions.
+if (($_GET['view'] ?? '') === 'home' && !$isPlatform) {
+    $branch=(int)($user['branch_id']??0);
+    $rows=static function(string $sql,array $args)use($pdo):array{$q=$pdo->prepare($sql);$q->execute($args);return $q->fetchAll(PDO::FETCH_ASSOC);};
+    $scope=$rows('SELECT b.branch_name FROM branches b JOIN companies c ON c.id=b.company_id WHERE b.id=? AND b.status=1 AND c.status=1',[$branch]);
+    if(!$scope)json_error('Branch unavailable.',403);
+    $counts=[];
+    foreach(['cashiers'=>'employees','credit'=>'indent_groups','loyalty'=>'loyalty_customers'] as $key=>$table){
+        $counts[$key]=(int)$rows('SELECT COUNT(*) n FROM '.$table.' WHERE branch_id=? AND status=1'.($key==='cashiers'?' AND staff_type=3':''),[$branch])[0]['n'];
+    }
+    $prices=$rows('SELECT f.name,p.rate,p.effective_at FROM fuel_prices p JOIN fuel_types f ON f.id=p.fuel_type_id WHERE p.branch_id=? AND p.effective_at<=NOW() AND p.id=(SELECT p2.id FROM fuel_prices p2 WHERE p2.branch_id=p.branch_id AND p2.fuel_type_id=p.fuel_type_id AND p2.effective_at<=NOW() ORDER BY p2.effective_at DESC,p2.id DESC LIMIT 1) ORDER BY f.name',[$branch]);
+    $duties=$rows('SELECT e.name,w.shift_name,od.business_date FROM employee_shifts es JOIN operational_days od ON od.id=es.operational_day_id JOIN employees e ON e.id=es.employee_id AND e.branch_id=od.branch_id JOIN work_shifts w ON w.id=es.work_shift_id WHERE od.branch_id=? AND es.status=1 ORDER BY es.started_at DESC',[$branch]);
+    $tanks=$rows('SELECT t.tank_code,t.capacity_litres,f.name fuel FROM fuel_tanks t JOIN fuel_types f ON f.id=t.fuel_type_id WHERE t.branch_id=? AND t.status=1 ORDER BY t.tank_code',[$branch]);
+    json_success('Branch overview',['mode'=>'branch','name'=>$scope[0]['branch_name'],'today'=>date('Y-m-d'),'counts'=>$counts,'prices'=>$prices,'duties'=>$duties,'tanks'=>$tanks]);
+}
+if (($_GET['view'] ?? '') === 'home' && $isPlatform) json_success('Platform overview',['mode'=>'platform']);
+
 /** Premium fuel overview, intentionally served by the existing dashboard API. */
 if (($_GET['view'] ?? '') === 'fuel') {
     // A platform administrator explicitly selects a branch. Other users may

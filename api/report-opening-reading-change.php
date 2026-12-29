@@ -32,7 +32,7 @@ try{
     $rows=function($sql,$args)use($db){$q=$db->prepare($sql);$q->execute($args);return $q->fetchAll(PDO::FETCH_ASSOC);};
     $db->beginTransaction();
     $guns=$rows('SELECT g.id, CONCAT(g.gun_code," - ",f.name) name FROM fuel_guns g JOIN fuel_types f ON f.id=g.fuel_type_id WHERE g.branch_id=? AND f.company_id=? ORDER BY g.gun_code',[$branch,$company]);
-    $history=$rows('SELECT ga.id,ga.gun_id,ga.opening_meter_value,ga.closing_meter_value,od.business_date FROM gun_assignments ga JOIN employee_shifts es ON es.id=ga.employee_shift_id JOIN operational_days od ON od.id=es.operational_day_id JOIN fuel_guns g ON g.id=ga.gun_id AND g.branch_id=od.branch_id WHERE od.branch_id=? AND od.business_date<=? ORDER BY ga.gun_id,od.business_date,ga.started_at,ga.id',[$branch,$to]);
+    $history=$rows('SELECT ga.id,ga.gun_id,ga.opening_meter_value,ga.closing_meter_value,od.business_date FROM gun_assignments ga JOIN employee_shifts es ON es.id=ga.employee_shift_id JOIN operational_days od ON od.id=es.operational_day_id JOIN fuel_guns g ON g.id=ga.gun_id AND g.branch_id=od.branch_id WHERE od.branch_id=? AND od.business_date<=? AND es.status=2 AND ga.status IN (2,3) AND ga.ended_at IS NOT NULL AND ga.closing_meter_value IS NOT NULL AND EXISTS (SELECT 1 FROM cashier_shift_closings c WHERE c.shift_id=es.id AND c.status=2) ORDER BY ga.gun_id,od.business_date,ga.started_at,ga.id',[$branch,$to]);
     $dates=[];for($d=new DateTimeImmutable($from);$d<=new DateTimeImmutable($to);$d=$d->modify('+1 day'))$dates[]=$d->format('Y-m-d');
     $prev=[];$cells=[];$counts=[];$absolute=[];
     foreach($history as $r){$id=(int)$r['gun_id'];$day=$r['business_date'];$opening=$r['opening_meter_value'];$prior=$prev[$id]??null;

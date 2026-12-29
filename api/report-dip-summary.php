@@ -70,17 +70,17 @@ function dip_movements(PDO $db,int $dayId): array {
  */
 function dip_guns(PDO $db,int $branch,int $dayId): array {
     if (!$dayId)return ['by_tank'=>[],'unmapped'=>[],'pending'=>0,'invalid'=>[]];
-    $q=$db->prepare('SELECT ga.id,ga.gun_id,ga.started_at,ga.opening_meter_value,ga.closing_meter_value,ga.status AS assignment_status,
+    $q=$db->prepare('SELECT ga.id,ga.gun_id,ga.started_at,ga.opening_meter_value,ga.closing_meter_value,ga.status AS assignment_status,es.status AS duty_status,
         g.gun_code,g.fuel_type_id,csc.status AS closing_status,csc.closing_json
       FROM gun_assignments ga JOIN employee_shifts es ON es.id=ga.employee_shift_id
       JOIN fuel_guns g ON g.id=ga.gun_id AND g.branch_id=?
       LEFT JOIN cashier_shift_closings csc ON csc.shift_id=es.id
-      WHERE es.operational_day_id=? ORDER BY g.gun_code,ga.started_at,ga.id');
+      WHERE es.operational_day_id=? AND es.status<>3 ORDER BY g.gun_code,ga.started_at,ga.id');
     $q->execute([$branch,$dayId]);$by=[];$unmapped=[];$invalid=[];$pending=0;
     $map=$db->prepare('SELECT m.tank_id FROM fuel_gun_tank_mapping m JOIN fuel_tanks t ON t.id=m.tank_id AND t.branch_id=? WHERE m.gun_id=? AND m.started_at<=? AND (m.ended_at IS NULL OR m.ended_at>=?) ORDER BY m.started_at DESC,m.id DESC LIMIT 1');
     foreach($q->fetchAll(PDO::FETCH_ASSOC) as $g){
         $aid=(int)$g['id'];$map->execute([$branch,$g['gun_id'],$g['started_at'],$g['started_at']]);$tankId=(int)($map->fetchColumn()?:0);
-        $closed=(int)$g['closing_status']===2 && $g['closing_meter_value']!==null && $g['opening_meter_value']!==null;
+        $closed=(int)$g['duty_status']===2 && in_array((int)$g['assignment_status'],[2,3],true) && (int)$g['closing_status']===2 && $g['closing_meter_value']!==null && $g['opening_meter_value']!==null;
         $saved=json_decode((string)($g['closing_json']??''),true);
         $test=$closed?max(0.,(float)($saved['readings'][$aid]['testing']??0)):0.;
         $gross=$closed?erp_calc_meter_volume((float)$g['opening_meter_value'],(float)$g['closing_meter_value']):0.;

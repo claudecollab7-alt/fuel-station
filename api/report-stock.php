@@ -52,8 +52,8 @@ try{
     foreach($moves as $r){$d=$r['d'];$get($d);$days[$d]['moves']=(float)$r['qty'];}
 
     // Fetch all duty snapshots once and map selected product's assignment IDs.
-    $shifts=st_rows($db,'SELECT es.id,es.status,od.business_date d,c.status close_status,c.closing_json FROM employee_shifts es JOIN operational_days od ON od.id=es.operational_day_id LEFT JOIN cashier_shift_closings c ON c.shift_id=es.id WHERE od.branch_id=? AND od.business_date BETWEEN ? AND ? ORDER BY od.business_date,es.id',[$branch,$start,$to]);
-    $as=st_rows($db,'SELECT ga.id,ga.employee_shift_id FROM gun_assignments ga JOIN employee_shifts es ON es.id=ga.employee_shift_id JOIN operational_days od ON od.id=es.operational_day_id JOIN fuel_guns g ON g.id=ga.gun_id AND g.branch_id=od.branch_id WHERE od.branch_id=? AND g.fuel_type_id=? AND od.business_date BETWEEN ? AND ?',[$branch,$fuel,$start,$to]);
+    $shifts=st_rows($db,'SELECT es.id,es.status,od.business_date d,c.status close_status,c.closing_json FROM employee_shifts es JOIN operational_days od ON od.id=es.operational_day_id LEFT JOIN cashier_shift_closings c ON c.shift_id=es.id WHERE od.branch_id=? AND od.business_date BETWEEN ? AND ? AND es.status<>3 ORDER BY od.business_date,es.id',[$branch,$start,$to]);
+    $as=st_rows($db,'SELECT ga.id,ga.employee_shift_id FROM gun_assignments ga JOIN employee_shifts es ON es.id=ga.employee_shift_id JOIN operational_days od ON od.id=es.operational_day_id JOIN fuel_guns g ON g.id=ga.gun_id AND g.branch_id=od.branch_id WHERE od.branch_id=? AND g.fuel_type_id=? AND od.business_date BETWEEN ? AND ? AND es.status<>3',[$branch,$fuel,$start,$to]);
     $expected=[];foreach($as as $a)$expected[(int)$a['employee_shift_id']][(int)$a['id']]=true;
     $fuelName=(string)$fuelMap[$fuel]['name'];
     foreach($shifts as $s){

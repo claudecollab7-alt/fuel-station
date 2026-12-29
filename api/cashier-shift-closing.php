@@ -670,14 +670,17 @@ function csc_check_period_and_meters(PDO $db,int $branch,array $shift,string $en
     // Duties are linked by working date and shift; only meter continuity is checked here.
     $id=(int)$shift['id'];
     $q=$db->prepare('SELECT ga.id,ga.gun_id,ga.started_at,ga.opening_meter_value,g.gun_code FROM gun_assignments ga JOIN fuel_guns g ON g.id=ga.gun_id AND g.branch_id=? WHERE ga.employee_shift_id=? AND ga.status=1');$q->execute([$branch,$id]);
-    $hquery=$db->prepare('SELECT ga.employee_shift_id,ga.started_at,ga.ended_at,ga.status,ga.opening_meter_value,ga.closing_meter_value FROM gun_assignments ga JOIN employee_shifts es ON es.id=ga.employee_shift_id JOIN operational_days od ON od.id=es.operational_day_id WHERE od.branch_id=? AND ga.gun_id=? AND ga.employee_shift_id<>? AND es.status<>3 ORDER BY ga.started_at,ga.id');
+    $hquery=$db->prepare('SELECT ga.id,ga.employee_shift_id,ga.started_at,ga.ended_at,ga.status,ga.opening_meter_value,ga.closing_meter_value FROM gun_assignments ga JOIN employee_shifts es ON es.id=ga.employee_shift_id JOIN operational_days od ON od.id=es.operational_day_id WHERE od.branch_id=? AND ga.gun_id=? AND ga.employee_shift_id<>? AND es.status<>3 ORDER BY ga.started_at,ga.id');
     foreach($q->fetchAll(PDO::FETCH_ASSOC) as $g){
         $name=$g['gun_code'];$open=(string)$g['opening_meter_value'];$close=(string)$readings[$g['id']]['closing'];$prev=null;$next=null;
         $hquery->execute([$branch,$g['gun_id'],$id]);
         foreach($hquery->fetchAll(PDO::FETCH_ASSOC) as $h){
             if((int)$h['status']===1 && $h['ended_at']===null)csc_bad($name.': also on open duty #'.$h['employee_shift_id'].'. A gun can be on only one open duty.',409);
-            if($h['started_at']<$g['started_at'])$prev=$h;
-            if($h['started_at']>$g['started_at'] && $next===null)$next=$h;
+            // Equal shift timestamps are ordered by gun assignment ID.
+            $order=strcmp((string)$h['started_at'],(string)$g['started_at']);
+            if($order===0)$order=(int)$h['id']<=>(int)$g['id'];
+            if($order<0)$prev=$h;
+            if($order>0 && $next===null)$next=$h;
         }
         if($prev && $prev['closing_meter_value']!==null && duty_meter_compare($open,(string)$prev['closing_meter_value'])!==0)csc_bad($name.': opening '.$open.' must equal the last closing reading '.$prev['closing_meter_value'].' (duty #'.$prev['employee_shift_id'].').',409);
         if($next && $next['opening_meter_value']!==null && duty_meter_compare($close,(string)$next['opening_meter_value'])!==0)csc_bad($name.': closing '.$close.' must equal the opening '.$next['opening_meter_value'].' of the next duty #'.$next['employee_shift_id'].'.',409);
