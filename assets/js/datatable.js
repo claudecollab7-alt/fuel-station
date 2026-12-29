@@ -552,6 +552,21 @@
             } else if (kind === "print") {
                 var win = a;
                 var body = win.document.body;
+                // The page's mobile "card" table CSS must not apply to the print copy: force a normal table.
+                var ptable = body.querySelector("table");
+                if (ptable) {
+                    ptable.setAttribute("data-no-responsive", "1");
+                    ptable.removeAttribute("class");
+                    ptable.style.cssText = "width:100%;border-collapse:collapse;table-layout:auto;display:table";
+                    var pcols = (ptable.tHead && ptable.tHead.rows[0]) ? ptable.tHead.rows[0].cells.length : 0;
+                    var st = win.document.createElement("style");
+                    st.textContent = (pcols > 5 ? "@page{size:landscape;margin:10mm}" : "@page{margin:10mm}") +
+                        "table{width:100%;border-collapse:collapse;font-size:" + (pcols > 10 ? "9px" : pcols > 7 ? "11px" : "13px") + "}" +
+                        "thead{display:table-header-group!important}tbody{display:table-row-group!important}tfoot{display:table-footer-group!important}" +
+                        "tr{display:table-row!important}th,td{display:table-cell!important;border:1px solid #999;padding:4px 6px;text-align:left}" +
+                        "td::before{content:none!important}th{background:#2c3e50;color:#fff}";
+                    win.document.head.appendChild(st);
+                }
                 var old = body.querySelector("h1");
                 if (old) old.remove();
                 var box = win.document.createElement("div");

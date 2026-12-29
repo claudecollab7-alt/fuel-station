@@ -10,7 +10,7 @@ $headScripts = ['https://code.jquery.com/jquery-3.7.1.min.js','https://cdn.datat
 <link rel="stylesheet" href="assets/css/style.css"><script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
 <?php foreach($headScripts as $src): ?><script src="<?= web_h($src) ?>"></script><?php endforeach; ?></head>
 <body><div class="app-shell"><?php require __DIR__.'/include/sidebar.php'; ?><main class="main-stage"><?php require __DIR__.'/include/topbar.php'; ?><section class="page-content">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229f"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229g"></script>
 <div class="page-head"><div><h1>All Vendors / Suppliers</h1><p>Manage Lubes vendors, opening balances, purchases and outstanding payments.</p></div>
  <div class="buttons d-flex flex-wrap gap-2 align-items-center">
   <button type="button" class="btn btn-primary" id="vendorQuickButton"><i data-lucide="user-plus"></i> Add Vendor Names</button>

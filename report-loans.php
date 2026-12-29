@@ -52,7 +52,7 @@ $headScripts = ['https://code.jquery.com/jquery-3.7.1.min.js', 'https://cdn.data
                 <script src="assets/js/theme.js"></script>
                 <script src="assets/js/layout.js"></script>
                 <script src="assets/js/global-select.js"></script>
-                <script src="assets/js/datatable.js?v=20261229f"></script>
+                <script src="assets/js/datatable.js?v=20261229g"></script>
                 <div class="page-head">
                     <div>
                         <h1 class="d-flex align-items-center gap-2"><img src="assets/img/menu/report-loans.webp" alt="" width="42" height="42"> Loan Ledger</h1>

@@ -10,7 +10,7 @@ $headScripts=['https://code.jquery.com/jquery-3.7.1.min.js','https://cdn.datatab
 <link rel="stylesheet" href="assets/css/style.css"><script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
 <?php foreach($headScripts as $src): ?><script src="<?= web_h($src) ?>"></script><?php endforeach; ?></head>
 <body><div class="app-shell"><?php require __DIR__.'/include/sidebar.php'; ?><main class="main-stage"><?php require __DIR__.'/include/topbar.php'; ?><section class="page-content">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229f"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229g"></script>
 <div class="page-head"><div><h1>All Loan Parties</h1></div><div class="d-flex flex-wrap gap-2 align-items-center">
  <a class="btn btn-outline-secondary" href="module-dashboard.php" id="lnBackToLoans"><i data-lucide="arrow-left"></i> Back</a>
  <button class="btn btn-outline-danger" id="lnInactiveToggle" type="button">Inactive List (<span id="lnInactiveCount">0</span>)</button>

@@ -20,7 +20,7 @@ $pageTitle='Dutywise Stock Report';
 @media(max-width:1100px){.st-grid,.st-filter{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.st-grid,.st-filter{grid-template-columns:1fr}}
 </style></head><body><div class="app-shell"><?php require __DIR__.'/include/sidebar.php'; ?><main class="main-stage"><?php require __DIR__.'/include/topbar.php'; ?>
 <section class="page-content st">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229f"></script><script src="assets/js/global-select.js"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229g"></script><script src="assets/js/global-select.js"></script>
 <div class="card mb-3"><div class="card-body"><div class="st-heading"><img src="assets/img/menu/report-stock.webp" alt=""><h1>Dutywise Stock Report</h1></div></div></div>
 <div id="stError" class="alert alert-danger" hidden role="alert"></div><div id="stContent" hidden>
 <div class="st-grid mb-3">

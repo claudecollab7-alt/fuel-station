@@ -28,7 +28,7 @@ $headScripts=[
 <section class="page-content">
 <script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script>
 <script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script>
-<script src="assets/js/datatable.js?v=20261229f"></script>
+<script src="assets/js/datatable.js?v=20261229g"></script>
 <div id="ldAlert" class="alert alert-danger mb-3" hidden role="alert"></div>
 <div class="card mb-3">
  <div class="card-body p-3 p-lg-4">
