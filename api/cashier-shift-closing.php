@@ -393,7 +393,42 @@ function csc_store_draft(PDO $db,int $shift,array $data,int $actor): void {
 /** Method-specific draft breakdowns live in the existing closing JSON, not new tables.
  * These are shift declarations only, not bank settlement or cheque clearing records.
  */
-function csc_tender_details(PDO $db,mixed $raw,array $methods,int $branch,array $tenders): array {
+/** Active bank names from the Bank Accounts master (list-only choices for closing popups). */
+function csc_bank_names(PDO $db,int $branch): array {
+    $names=[];$seen=[];
+    $q=$db->prepare("SELECT setting_value FROM app_settings WHERE branch_id=? AND setting_key='bunk_bank_master_v1' ORDER BY id DESC LIMIT 1");
+    $q->execute([$branch]);$raw=$q->fetchColumn();$master=$raw===false?[]:json_decode((string)$raw,true);
+    if(is_array($master))foreach($master as $r){
+        if(!is_array($r)||(int)($r['status']??1)!==1||!is_string($r['name']??null))continue;
+        $n=trim($r['name']);$k=mb_strtolower($n,'UTF-8');
+        if($n===''||isset($seen[$k]))continue;$seen[$k]=true;$names[]=$n;
+    }
+    $q=$db->prepare('SELECT bank_name FROM bank_accounts WHERE branch_id=? AND status=1 ORDER BY bank_name,id');$q->execute([$branch]);
+    foreach($q->fetchAll(PDO::FETCH_COLUMN) as $n){
+        $n=trim((string)$n);$k=mb_strtolower($n,'UTF-8');
+        if($n===''||isset($seen[$k]))continue;$seen[$k]=true;$names[]=$n;
+    }
+    usort($names,static fn($a,$b)=>strcasecmp($a,$b));
+    return $names;
+}
+/** Active credit customers, labelled as in Credit Sales: "Group / Customer" (or just the name when equal). */
+function csc_credit_parties(PDO $db,int $branch): array {
+    $q=$db->prepare('SELECT ic.name,ig.name AS group_name FROM indent_customers ic JOIN indent_groups ig ON ig.id=ic.indent_group_id WHERE ig.branch_id=? AND ic.status=1 AND ig.status=1 ORDER BY ig.name,ic.name,ic.id');
+    $q->execute([$branch]);$out=[];
+    foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r){
+        $label=$r['group_name']===$r['name']?(string)$r['name']:$r['group_name'].' / '.$r['name'];
+        if(!in_array($label,$out,true))$out[]=$label;
+    }
+    return $out;
+}
+/** Match a typed name to the list (case-insensitive) and return the list's spelling, or null. */
+function csc_pick_name(string $value,array $list): ?string {
+    $v=mb_strtolower(trim($value),'UTF-8');
+    foreach($list as $n)if(mb_strtolower($n,'UTF-8')===$v)return $n;
+    return null;
+}
+
+function csc_tender_details(PDO $db,mixed $raw,array $methods,int $branch,array $tenders,array $existing=[]): array {
     if(!is_array($raw))csc_bad('Invalid payment entry details.');
     if(count($raw)>32)csc_bad('Too many payment methods in the closing draft.');
     $byId=array_column($methods,null,'id');
@@ -402,6 +437,7 @@ function csc_tender_details(PDO $db,mixed $raw,array $methods,int $branch,array 
     $edcs=$db->prepare('SELECT id FROM swiping_machines WHERE branch_id=? AND status=1');$edcs->execute([$branch]);
     $edcIds=array_fill_keys(array_map('intval',$edcs->fetchAll(PDO::FETCH_COLUMN)),true);
     $allowed=['amount'=>1,'slips'=>1,'provider_id'=>1,'notes'=>1,'party'=>1,'bank'=>1,'reference'=>1,'date'=>1];
+    $bankList=null;$partyList=null;
     $result=[];
     foreach($raw as $key=>$entries){
         $id=filter_var($key,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
@@ -417,6 +453,21 @@ function csc_tender_details(PDO $db,mixed $raw,array $methods,int $branch,array 
                 $str=trim((string)($entry[$field]??''));
                 if(mb_strlen($str)>$max)csc_bad('Payment detail is too long.');
                 $r[$field]=$str;
+            }
+            // Bank and party must come from the masters. A name already saved on this method stays valid (old typed entries).
+            $oldBanks=$oldParties=[];
+            foreach(is_array($existing[$id]??null)?$existing[$id]:[] as $o)if(is_array($o)){$oldBanks[]=(string)($o['bank']??'');$oldParties[]=(string)($o['party']??'');}
+            if($r['bank']!==''){
+                $bankList??=csc_bank_names($db,$branch);
+                $pick=csc_pick_name($r['bank'],$bankList);
+                if($pick!==null)$r['bank']=$pick;
+                elseif(!in_array($r['bank'],$oldBanks,true))csc_bad('Select the bank from the list.');
+            }
+            if($code==='CHEQUE'&&$r['party']!==''){
+                $partyList??=csc_credit_parties($db,$branch);
+                $pick=csc_pick_name($r['party'],$partyList);
+                if($pick!==null)$r['party']=$pick;
+                elseif(!in_array($r['party'],$oldParties,true))csc_bad('Select the party from the credit customer list.');
             }
             $date=(string)($entry['date']??'');
             if($date!==''){
@@ -595,7 +646,7 @@ function csc_detail(PDO $db,array $shift,int $branch,int $company,array $methods
     $walletQ->execute([$branch]);$walletAccounts=$walletQ->fetchAll(PDO::FETCH_ASSOC);
     $edcQ=$db->prepare('SELECT id,machine_name AS name,provider_name,terminal_id FROM swiping_machines WHERE branch_id=? AND status=1 ORDER BY machine_name,id');
     $edcQ->execute([$branch]);$edcMachines=$edcQ->fetchAll(PDO::FETCH_ASSOC);
-    return ['wallet_accounts'=>$walletAccounts,'edc_machines'=>$edcMachines,'expense_types'=>$expenseTypes,'shift'=>['id'=>$id,'ref'=>encryptReference('employee-shift',$id),'name'=>$shift['cashier'],'mobile'=>$shift['mobile'],'code'=>$shift['employee_code'],
+    return ['wallet_accounts'=>$walletAccounts,'edc_machines'=>$edcMachines,'bank_names'=>csc_bank_names($db,$branch),'credit_parties'=>csc_credit_parties($db,$branch),'expense_types'=>$expenseTypes,'shift'=>['id'=>$id,'ref'=>encryptReference('employee-shift',$id),'name'=>$shift['cashier'],'mobile'=>$shift['mobile'],'code'=>$shift['employee_code'],
         'shift_name'=>$shift['shift_name'],'work_shift_id'=>(int)$shift['work_shift_id'],'date'=>$shift['business_date'],'started_at'=>$shift['started_at'],'ended_at'=>$shift['ended_at'],'shift_end_at'=>$shift['shift_end_at'],
         'today'=>substr(duty_now(),0,10),'status'=>(int)$shift['status'],'employee_id'=>(int)$shift['employee_id'],
         'avatar'=>csc_avatar($shift['media_files']??null)],
@@ -948,7 +999,7 @@ try{
         if($delete)array_splice($rows,$rowIndex,1);else $rows[$rowIndex]['amount']=csc_num($input['amount']??null,'payment amount',2,false);
         $draft['tender_details'][$methodId]=$rows;
         $draft['tenders'][$methodId]=number_format(erp_calc_sum_amounts(array_column($rows,'amount')),2,'.','');
-        $validated=csc_tender_details($db,[$methodId=>$rows],$methods,$branch,$draft['tenders']);
+        $validated=csc_tender_details($db,[$methodId=>$rows],$methods,$branch,$draft['tenders'],$draft['tender_details']??[]);
         $draft['tender_details'][$methodId]=$validated[$methodId];
         $draft['tenders']=csc_cash_tenders($draft['tenders'],$methods,csc_cash_received($db,$id));
         csc_store_draft($db,$id,$draft,$actor);
@@ -1100,7 +1151,7 @@ try{
         $tenders=csc_cash_tenders($tenders,$methods,csc_cash_received($db,$id));
         $draft=csc_saved($db,$id);$draft['readings']=$readings;$draft['tenders']=$tenders;$draft['notes']=$note;
         if(!empty($input['closing_date'])){$draft['closing_date']=$draftDate;$draft['closing_time']=$input['closing_time']??'';if($draft['closing_date']<$shift['business_date'])csc_bad('Closing date cannot be before duty date.');/* canonical period already validated above; future end is allowed for drafts only */;}
-        $draft['tender_details']=csc_tender_details($db,$input['tender_details']??$draft['tender_details']??[],$methods,$branch,$tenders);
+        $draft['tender_details']=csc_tender_details($db,$input['tender_details']??$draft['tender_details']??[],$methods,$branch,$tenders,is_array($draft['tender_details']??null)?$draft['tender_details']:[]);
         csc_store_draft($db,$id,$draft,$actor);$db->commit();json_success('Closing draft saved.');
     }
     if($op==='add_adjustment' || $op==='add_adjustments_batch'){
@@ -1242,7 +1293,7 @@ try{
         $end=$db->prepare('UPDATE employee_shifts SET status=2,ended_at=? WHERE id=? AND status=1 AND ended_at IS NULL');$end->execute([$endStamp,$id]);
         if($end->rowCount()!==1)csc_bad('Shift changed. Refresh.',409);
         $draft=csc_saved($db,$id);$draft['readings']=$readings;$draft['tenders']=$tenders;$draft['notes']=$note;
-        $draft['tender_details']=csc_tender_details($db,$input['tender_details']??$draft['tender_details']??[],$methods,$branch,$tenders);
+        $draft['tender_details']=csc_tender_details($db,$input['tender_details']??$draft['tender_details']??[],$methods,$branch,$tenders,is_array($draft['tender_details']??null)?$draft['tender_details']:[]);
         $draft['closing_date']=$closingDate;$draft['closing_time']=substr($endStamp,11,8);$draft['actual_ended_at']=$endStamp;
         $draft['summary']=['fuel'=>$fuel,'financial'=>$money,'expected'=>$expected,'declared'=>$declared,'difference'=>$difference];
         csc_store_draft($db,$id,$draft,$actor);
