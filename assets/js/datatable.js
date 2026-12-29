@@ -445,13 +445,26 @@
         return function (a, b, c) {
             var h = exportHeader || {};
             var title = (b && b.title) || (c && c.title) || "";
+            if (typeof title === "function") { try { title = title(); } catch (e) { title = ""; } }
+            title = String(title || "").replace(/\*/g, "");
             var period = exportPeriod();
             var lines = [h.business_name || "", h.gst_number ? "GST NO: " + h.gst_number : "", h.phone ? "Phone: " + h.phone : ""].filter(Boolean);
             if (kind === "pdf") {
                 var doc = a;
                 var content = doc.content;
                 // Drop the default centred title paragraph; the header carries it.
-                if (content && content.length && content[0] && content[0].text === title) content.shift();
+                content = (content || []).filter(function (n) { return !(n && (n.style === "title" || (typeof n.text === "string" && n.text === title))); });
+                // Fit the table to the page: landscape, even column widths, compact text.
+                var tbl = null;
+                content.forEach(function (n) { if (n && n.table && !tbl) tbl = n; });
+                if (tbl) {
+                    var cols = (tbl.table.body[0] || []).length;
+                    tbl.table.widths = new Array(cols).fill("*");
+                    tbl.layout = tbl.layout || undefined;
+                    if (cols > 5) doc.pageOrientation = "landscape";
+                    doc.pageMargins = [18, 18, 18, 18];
+                    doc.defaultStyle = Object.assign({}, doc.defaultStyle, { fontSize: cols > 10 ? 6.5 : cols > 7 ? 7.5 : 9 });
+                }
                 var head = [];
                 var nameStack = [];
                 if (h.business_name) nameStack.push({ text: h.business_name, bold: true, fontSize: 16, alignment: "center" });
