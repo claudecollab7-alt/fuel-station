@@ -624,15 +624,6 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
      // Blank provider rows are allowed; nonblank amounts are validated on Save.
      const td=mk('td');td.append(el);tr.append(td);fields.push(el);return el;
    }
-   // List-only choice from a master. A saved value that is no longer in the list is kept as a selectable option so old entries still show.
-   function pick(name,list,value,placeholder){
-     const el=mk('select','form-select form-select-sm sc-field');el.dataset.field=name;
-     el.add(new Option(placeholder,''));const cur=String(value||'');
-     const names=[...(list||[])];if(cur!==''&&!names.some(n=>n.toLowerCase()===cur.toLowerCase()))names.push(cur);
-     names.forEach(n=>el.add(new Option(n,n)));
-     const match=names.find(n=>n.toLowerCase()===cur.toLowerCase());el.value=match||'';
-     const td=mk('td');td.append(el);tr.append(td);fields.push(el);return el;
-   }
    tr.dataset.providerId=provider?.id||'';
    tr.append(mk('td','',idx+1));
    if(code==='UPI'||code==='CARD'){
@@ -642,14 +633,14 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
      field('slips','number',entry.slips??'1',{min:0,step:1});
      field('notes','text',entry.notes||'',{maxLength:255});
    }else if(code==='CHEQUE'){
-     pick('party',state.data.credit_parties,entry.party,'Select party');
-     pick('bank',state.data.bank_names,entry.bank,'Select bank');
+     field('party','text',entry.party||'',{maxLength:120});
+     field('bank','text',entry.bank||'',{maxLength:120});
      field('reference','text',entry.reference||'',{maxLength:100});
      field('amount','number',entry.amount||'',{min:'0',step:'.01'});
      field('date','date',entry.date||state.data.shift.date);
      field('notes','text',entry.notes||'',{maxLength:255});
    }else{
-     pick('bank',state.data.bank_names,entry.bank,'Select bank');
+     field('bank','text',entry.bank||'',{maxLength:120});
      field('reference','text',entry.reference||'',{maxLength:100});
      field('amount','number',entry.amount||'',{min:'0',step:'.01'});
      field('notes','text',entry.notes||'',{maxLength:255});
@@ -706,7 +697,7 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
      }
      if(!/^\d+(?:\.\d{1,2})?$/.test(obj.amount)||Number(obj.amount)<=0)throw Error('Enter a valid amount.');
      if((code==='UPI'||code==='CARD')&&(!/^\d{1,6}$/.test(obj.slips)||Number(obj.slips)<1))throw Error('Enter the number of charge slips.');
-     if(code==='CHEQUE'&&(!obj.bank||!obj.reference||!obj.date))throw Error('Select bank, and enter cheque number and cheque date.');
+     if(code==='CHEQUE'&&(!obj.bank||!obj.reference||!obj.date))throw Error('Enter bank, cheque number and cheque date.');
      if(['BANK','NEFT','RTGS','IMPS'].includes(code)&&!obj.reference)throw Error('Enter the transaction reference number.');
      rows.push(obj);
    }return rows;
