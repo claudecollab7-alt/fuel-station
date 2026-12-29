@@ -487,10 +487,10 @@
                 if (h.business_name) nameStack.push({ text: h.business_name, bold: true, fontSize: 16, alignment: "center" });
                 if (h.gst_number) nameStack.push({ text: "GST NO: " + h.gst_number, alignment: "center", fontSize: 10 });
                 if (h.phone) nameStack.push({ text: "Phone: " + h.phone, alignment: "center", fontSize: 10 });
-                if (h.logo) head.push({ columns: [{ image: h.logo, width: 60 }, { stack: nameStack, width: "*" }, { text: "", width: 60 }], margin: [0, 0, 0, 6] });
-                else head.push({ stack: nameStack, margin: [0, 0, 0, 6] });
-                if (title) head.push({ text: title, color: "#d00000", bold: true, fontSize: 13, alignment: "center", margin: [0, 2, 0, 2] });
-                if (period) head.push({ text: period, alignment: "center", fontSize: 10, margin: [0, 0, 0, 8] });
+                if (h.logo) head.push({ columns: [{ image: h.logo, fit: [46, 46], width: 50 }, { stack: nameStack, width: "*", margin: [0, 2, 0, 0] }, { text: "", width: 50 }], margin: [0, 0, 0, 2] });
+                else head.push({ stack: nameStack, margin: [0, 0, 0, 2] });
+                if (title) head.push({ text: title, color: "#d00000", bold: true, fontSize: 13, alignment: "center", margin: [0, 0, 0, 1] });
+                if (period) head.push({ text: period, alignment: "center", fontSize: 10, margin: [0, 0, 0, 4] });
                 doc.content = head.concat(content || []);
             } else if (kind === "print") {
                 var win = a;
@@ -498,12 +498,12 @@
                 var old = body.querySelector("h1");
                 if (old) old.remove();
                 var box = win.document.createElement("div");
-                box.style.cssText = "text-align:center;margin-bottom:12px";
-                box.innerHTML = (h.logo ? '<img src="' + h.logo + '" style="float:left;height:60px">' : "") +
+                box.style.cssText = "text-align:center;margin-bottom:6px;line-height:1.25";
+                box.innerHTML = (h.logo ? '<img src="' + h.logo + '" style="float:left;height:46px">' : "") +
                     (h.business_name ? '<div style="font-size:20px;font-weight:bold">' + escHtml(h.business_name) + "</div>" : "") +
                     (h.gst_number ? "<div>GST NO: " + escHtml(h.gst_number) + "</div>" : "") +
                     (h.phone ? "<div>Phone: " + escHtml(h.phone) + "</div>" : "") +
-                    (title ? '<div style="color:#d00000;font-weight:bold;font-size:16px;margin-top:6px">' + escHtml(title) + "</div>" : "") +
+                    (title ? '<div style="color:#d00000;font-weight:bold;font-size:16px;margin-top:2px">' + escHtml(title) + "</div>" : "") +
                     (period ? "<div>" + escHtml(period) + "</div>" : "") + '<div style="clear:both"></div>';
                 body.insertBefore(box, body.firstChild);
             } else if (kind === "excel") {
