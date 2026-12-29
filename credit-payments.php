@@ -61,7 +61,7 @@ $ledgerUrl = 'credit-ledger.php' . (isset($_GET['ref']) ? '?ref=' . rawurlencode
 <script src="assets/js/theme.js"></script>
 <script src="assets/js/layout.js"></script>
 <script src="assets/js/global-select.js"></script>
-<script src="assets/js/datatable.js"></script>
+<script src="assets/js/datatable.js?v=20261229b"></script>
 
 <div class="page-head d-flex flex-wrap align-items-center justify-content-between gap-3">
   <div><h1 class="ui-visual-heading"><img src="<?= web_h(credit_payments_ui_icon('payment')) ?>" alt="" aria-hidden="true"><span>Credit Payment Collections</span></h1></div>

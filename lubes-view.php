@@ -9,7 +9,7 @@ $headScripts=['https://code.jquery.com/jquery-3.7.1.min.js','https://cdn.datatab
 <script src="assets/js/runtime.js"></script><?php foreach($headStyles as $u): ?><link rel="stylesheet" href="<?php echo web_h($u); ?>"><?php endforeach; ?>
 <link rel="stylesheet" href="assets/css/style.css"><script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script><?php foreach($headScripts as $u): ?><script src="<?php echo web_h($u); ?>"></script><?php endforeach; ?></head>
 <body><div class="app-shell"><?php require __DIR__ . '/include/sidebar.php'; ?><main class="main-stage"><?php require __DIR__ . '/include/topbar.php'; ?><section class="page-content">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229b"></script>
 <div class="page-head"><div><h1>Lube Details</h1><p>Product information, Godown and Table stock and movement history</p></div><div class="buttons d-flex gap-2"><a href="lubes-inventory.php" class="btn btn-outline-primary"><i data-lucide="arrow-left"></i> Lubes Inventory</a></div></div>
 <div id="lubeViewMessage" class="alert alert-warning" hidden></div>
 <div class="card mb-3"><div class="card-body"><div class="row row-cols-1 row-cols-lg-2 g-3 align-items-center">

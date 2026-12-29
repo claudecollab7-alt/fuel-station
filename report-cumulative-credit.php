@@ -17,7 +17,7 @@ $pageTitle='Cumulative Credit';
 @media(max-width:1200px){.ccr-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ccr-filter{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:575px){.ccr-links{grid-template-columns:repeat(2,minmax(0,1fr))}.ccr-filter{grid-template-columns:1fr}.ccr-heading h1{font-size:20px}}
 </style></head><body><div class="app-shell"><?php require __DIR__.'/include/sidebar.php'; ?><main class="main-stage"><?php require __DIR__.'/include/topbar.php'; ?>
 <section class="page-content ccr">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229b"></script>
 <div class="card mb-3"><div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-2"><div class="ccr-heading"><img src="assets/img/menu/report-cumulative-credit.webp" alt="" onerror="this.hidden=true"><div><h1>Cumulative Credit Report</h1></div></div></div></div>
 <div id="ccrError" class="alert alert-danger ccr-error" role="alert" hidden></div>
 <div id="ccrContent" hidden>

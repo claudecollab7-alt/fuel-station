@@ -84,7 +84,7 @@ $headScripts = [
 <script src="assets/js/theme.js"></script>
 <script src="assets/js/layout.js"></script>
 <script src="assets/js/global-select.js"></script>
-<script src="assets/js/datatable.js"></script>
+<script src="assets/js/datatable.js?v=20261229b"></script>
 
 <div class="page-head">
   <div>

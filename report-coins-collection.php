@@ -20,7 +20,7 @@ $pageTitle='Coins Collection Report';
 @media(max-width:1100px){.cc-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.cc-grid,.cc-filter{grid-template-columns:1fr}}
 </style></head><body><div class="app-shell"><?php require __DIR__.'/include/sidebar.php'; ?><main class="main-stage"><?php require __DIR__.'/include/topbar.php'; ?>
 <section class="page-content cc">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js"></script><script src="assets/js/global-select.js"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229b"></script><script src="assets/js/global-select.js"></script>
 <div class="card mb-3"><div class="card-body"><div class="cc-heading"><img src="assets/img/menu/report-coins-collection.webp" alt=""><h1>Coins Collection Report</h1></div></div></div>
 <div id="ccError" class="alert alert-danger" hidden role="alert"></div><div id="ccContent" hidden>
 <div class="cc-grid mb-3">

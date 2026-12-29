@@ -31,7 +31,7 @@ $common='assets/img/common/';
 <script src="assets/js/app.js"></script>
 <script src="assets/js/theme.js"></script>
 <script src="assets/js/layout.js"></script>
-<script src="assets/js/datatable.js"></script>
+<script src="assets/js/datatable.js?v=20261229b"></script>
 <script src="assets/js/appearance.js"></script>
 
 <!-- Same header and button layout as Office Expenses / Credit Customers. -->
