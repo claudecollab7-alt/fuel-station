@@ -925,6 +925,23 @@ function settings_reset_mail(array $user, array $access, $branchId): array
 /* ROUTER                                                                      */
 /* ========================================================================== */
 $method = request_method();
+if ($method === 'GET' && strtolower(trim((string) ($_GET['section'] ?? ''))) === 'export_header') {
+    // Read-only business header (name, GST, phone, logo) for report exports; any signed-in user.
+    $user = require_user();
+    $branchId = settings_scope($user);
+    $meta = settings_scope_metadata($user, $branchId, false);
+    $defaults = settings_general_defaults($meta);
+    $h = [];
+    foreach (['business_name', 'gst_number', 'business_mobile', 'company_logo'] as $k) {
+        $h[$k] = (string) app_setting($k, $defaults[$k] ?? '', $branchId);
+    }
+    json_success('Export header ready.', [
+        'business_name' => $h['business_name'],
+        'gst_number' => $h['gst_number'],
+        'phone' => $h['business_mobile'],
+        'logo_url' => settings_asset_url($h['company_logo']),
+    ]);
+}
 if ($method === 'GET') {
     $access = require_permission('settings.php', ACTION_VIEW);
     $user = $access['user'];

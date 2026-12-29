@@ -407,6 +407,152 @@
         return select;
     }
 
+    /* ---- Shared export header (logo, business name, GST/Phone, red title, period) ---- */
+    var exportHeader = null;
+    var exportHeaderPromise = null;
+    function loadExportHeader() {
+        if (exportHeaderPromise) return exportHeaderPromise;
+        exportHeaderPromise = (async function () {
+            var h = { business_name: "", gst_number: "", phone: "", logo: "" };
+            try {
+                var r = await window.App.api("api/settings.php?section=export_header");
+                var d = (r && r.data) || {};
+                h.business_name = d.business_name || ""; h.gst_number = d.gst_number || ""; h.phone = d.phone || "";
+                if (d.logo_url) {
+                    try {
+                        var res = await fetch(d.logo_url);
+                        var blob = await res.blob();
+                        h.logo = await new Promise(function (ok, no) {
+                            var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.onerror = no; fr.readAsDataURL(blob);
+                        });
+                    } catch (e) { h.logo = ""; }
+                }
+            } catch (e) { /* header is best effort; export still works */ }
+            exportHeader = h;
+            return h;
+        })();
+        return exportHeaderPromise;
+    }
+    function exportPeriod() {
+        var f = document.getElementById("from"), t = document.getElementById("to");
+        function dmy(v) { return String(v || "").split("-").reverse().join("-"); }
+        if (f && t && f.value && t.value) return "Period: " + dmy(f.value) + " to " + dmy(t.value);
+        if (t && t.value) return "As on: " + dmy(t.value);
+        return "";
+    }
+    function escHtml(v) { return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+    function customizeExport(kind, userCustomize) {
+        return function (a, b, c) {
+            var h = exportHeader || {};
+            var title = (b && b.title) || (c && c.title) || "";
+            var period = exportPeriod();
+            var lines = [h.business_name || "", h.gst_number ? "GST NO: " + h.gst_number : "", h.phone ? "Phone: " + h.phone : ""].filter(Boolean);
+            if (kind === "pdf") {
+                var doc = a;
+                var content = doc.content;
+                // Drop the default centred title paragraph; the header carries it.
+                if (content && content.length && content[0] && content[0].text === title) content.shift();
+                var head = [];
+                var nameStack = [];
+                if (h.business_name) nameStack.push({ text: h.business_name, bold: true, fontSize: 16, alignment: "center" });
+                if (h.gst_number) nameStack.push({ text: "GST NO: " + h.gst_number, alignment: "center", fontSize: 10 });
+                if (h.phone) nameStack.push({ text: "Phone: " + h.phone, alignment: "center", fontSize: 10 });
+                if (h.logo) head.push({ columns: [{ image: h.logo, width: 60 }, { stack: nameStack, width: "*" }, { text: "", width: 60 }], margin: [0, 0, 0, 6] });
+                else head.push({ stack: nameStack, margin: [0, 0, 0, 6] });
+                if (title) head.push({ text: title, color: "#d00000", bold: true, fontSize: 13, alignment: "center", margin: [0, 2, 0, 2] });
+                if (period) head.push({ text: period, alignment: "center", fontSize: 10, margin: [0, 0, 0, 8] });
+                doc.content = head.concat(content || []);
+            } else if (kind === "print") {
+                var win = a;
+                var body = win.document.body;
+                var old = body.querySelector("h1");
+                if (old) old.remove();
+                var box = win.document.createElement("div");
+                box.style.cssText = "text-align:center;margin-bottom:12px";
+                box.innerHTML = (h.logo ? '<img src="' + h.logo + '" style="float:left;height:60px">' : "") +
+                    (h.business_name ? '<div style="font-size:20px;font-weight:bold">' + escHtml(h.business_name) + "</div>" : "") +
+                    (h.gst_number ? "<div>GST NO: " + escHtml(h.gst_number) + "</div>" : "") +
+                    (h.phone ? "<div>Phone: " + escHtml(h.phone) + "</div>" : "") +
+                    (title ? '<div style="color:#d00000;font-weight:bold;font-size:16px;margin-top:6px">' + escHtml(title) + "</div>" : "") +
+                    (period ? "<div>" + escHtml(period) + "</div>" : "") + '<div style="clear:both"></div>';
+                body.insertBefore(box, body.firstChild);
+            } else if (kind === "excel") {
+                var sheet = a.xl.worksheets["sheet1.xml"];
+                var styles = a.xl["styles.xml"];
+                // Add a red bold font + cell format for the report title.
+                var fonts = styles.getElementsByTagName("fonts")[0];
+                var font = styles.createElementNS(fonts.namespaceURI, "font");
+                font.innerHTML = '<b/><sz val="12"/><color rgb="FFD00000"/><name val="Arial"/>';
+                fonts.appendChild(font);
+                fonts.setAttribute("count", fonts.getElementsByTagName("font").length);
+                var xfs = styles.getElementsByTagName("cellXfs")[0];
+                var xf = styles.createElementNS(xfs.namespaceURI, "xf");
+                xf.setAttribute("numFmtId", "0"); xf.setAttribute("fontId", String(fonts.getElementsByTagName("font").length - 1));
+                xf.setAttribute("fillId", "0"); xf.setAttribute("borderId", "0"); xf.setAttribute("applyFont", "1");
+                xfs.appendChild(xf);
+                xfs.setAttribute("count", xfs.getElementsByTagName("xf").length);
+                var redStyle = String(xfs.getElementsByTagName("xf").length - 1);
+                var data = sheet.getElementsByTagName("sheetData")[0];
+                var existing = Array.prototype.slice.call(data.getElementsByTagName("row"));
+                // Drop DataTables' own title row and merges; the header replaces them.
+                if (existing.length && title && existing[0].textContent.indexOf(title) === 0) {
+                    data.removeChild(existing.shift());
+                }
+                var merges = sheet.getElementsByTagName("mergeCells")[0];
+                if (merges && merges.parentNode) merges.parentNode.removeChild(merges);
+                var headerRows = lines.map(function (t, i) { return { t: t, s: i === 0 ? "2" : "0" }; });
+                if (title) headerRows.push({ t: title, s: redStyle });
+                if (period) headerRows.push({ t: period, s: "0" });
+                var shift = headerRows.length;
+                var firstR = existing.length ? Number(existing[0].getAttribute("r")) : 1;
+                existing.forEach(function (row) {
+                    var nr = Number(row.getAttribute("r")) - firstR + 1 + shift;
+                    row.setAttribute("r", nr);
+                    Array.prototype.forEach.call(row.getElementsByTagName("c"), function (cell) {
+                        cell.setAttribute("r", cell.getAttribute("r").replace(/\d+$/, String(nr)));
+                    });
+                });
+                var ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+                var ref = data.firstChild;
+                headerRows.forEach(function (hr, i) {
+                    var row = sheet.createElementNS(ns, "row"); row.setAttribute("r", String(i + 1));
+                    var cell = sheet.createElementNS(ns, "c"); cell.setAttribute("r", "A" + (i + 1)); cell.setAttribute("t", "inlineStr"); cell.setAttribute("s", hr.s);
+                    var is = sheet.createElementNS(ns, "is"); var tt = sheet.createElementNS(ns, "t"); tt.textContent = hr.t;
+                    is.appendChild(tt); cell.appendChild(is); row.appendChild(cell);
+                    data.insertBefore(row, ref);
+                });
+            }
+            if (typeof userCustomize === "function") userCustomize.apply(this, arguments);
+        };
+    }
+    function withExportHeader(config) {
+        if (!config || typeof config !== "object") return config;
+        var kind = config.extend === "pdfHtml5" ? "pdf" : config.extend === "excelHtml5" ? "excel" : config.extend === "print" ? "print" : null;
+        if (!kind) return config;
+        var copy = $.extend({}, config);
+        copy.customize = customizeExport(kind, config.customize);
+        if (kind === "print" || kind === "pdf") {
+            var origAction = config.action;
+            copy.action = function (e, dt, node, cfg) {
+                var self = this, args = arguments;
+                loadExportHeader().then(function () {
+                    if (typeof origAction === "function") origAction.apply(self, args);
+                    else if ($.fn.dataTable.ext.buttons[config.extend]) $.fn.dataTable.ext.buttons[config.extend].action.apply(self, args);
+                });
+            };
+        } else {
+            var origAction2 = config.action;
+            copy.action = function () {
+                var self = this, args = arguments;
+                loadExportHeader().then(function () {
+                    if (typeof origAction2 === "function") origAction2.apply(self, args);
+                    else $.fn.dataTable.ext.buttons.excelHtml5.action.apply(self, args);
+                });
+            };
+        }
+        return copy;
+    }
+
     function init(selector, options) {
         if (!ensureAvailable()) return null;
         options = options || {};
@@ -417,7 +563,8 @@
         showLoader(controls, options.appLoaderText || "Loading data...");
 
         var originalAjax = options.ajax;
-        var buttonConfigs = Array.isArray(options.buttons) ? options.buttons.slice() : [];
+        var buttonConfigs = Array.isArray(options.buttons) ? options.buttons.slice().map(withExportHeader) : [];
+        options = $.extend({}, options, { buttons: buttonConfigs });
         var defaults = {
             processing: false, // Never render the DataTables default processing UI.
             serverSide: true,
