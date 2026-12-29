@@ -422,8 +422,25 @@
                     try {
                         var res = await fetch(d.logo_url);
                         var blob = await res.blob();
-                        h.logo = await new Promise(function (ok, no) {
-                            var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.onerror = no; fr.readAsDataURL(blob);
+                        if (!res.ok || !/^image\//.test(blob.type || "")) throw new Error("not an image");
+                        // pdfmake only reads PNG/JPEG, so redraw any format (webp, svg, ...) as PNG.
+                        var url = URL.createObjectURL(blob);
+                        h.logo = await new Promise(function (ok) {
+                            var img = new Image();
+                            img.onload = function () {
+                                try {
+                                    var w = img.naturalWidth || 120, hh = img.naturalHeight || 120;
+                                    var k = Math.min(1, 300 / Math.max(w, hh));
+                                    var cv = document.createElement("canvas");
+                                    cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(hh * k));
+                                    cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+                                    var out = cv.toDataURL("image/png");
+                                    ok(/^data:image\/png;base64,/.test(out) ? out : "");
+                                } catch (e) { ok(""); }
+                                URL.revokeObjectURL(url);
+                            };
+                            img.onerror = function () { URL.revokeObjectURL(url); ok(""); };
+                            img.src = url;
                         });
                     } catch (e) { h.logo = ""; }
                 }
@@ -492,30 +509,39 @@
             } else if (kind === "excel") {
                 var sheet = a.xl.worksheets["sheet1.xml"];
                 var styles = a.xl["styles.xml"];
-                // Add a red bold font + cell format for the report title.
-                var fonts = styles.getElementsByTagName("fonts")[0];
-                var font = styles.createElementNS(fonts.namespaceURI, "font");
-                font.innerHTML = '<b/><sz val="12"/><color rgb="FFD00000"/><name val="Arial"/>';
-                fonts.appendChild(font);
-                fonts.setAttribute("count", fonts.getElementsByTagName("font").length);
-                var xfs = styles.getElementsByTagName("cellXfs")[0];
-                var xf = styles.createElementNS(xfs.namespaceURI, "xf");
-                xf.setAttribute("numFmtId", "0"); xf.setAttribute("fontId", String(fonts.getElementsByTagName("font").length - 1));
-                xf.setAttribute("fillId", "0"); xf.setAttribute("borderId", "0"); xf.setAttribute("applyFont", "1");
-                xfs.appendChild(xf);
-                xfs.setAttribute("count", xfs.getElementsByTagName("xf").length);
-                var redStyle = String(xfs.getElementsByTagName("xf").length - 1);
+                var sns = styles.documentElement.namespaceURI;
+                function addFont(inner) {
+                    var fs = styles.getElementsByTagName("fonts")[0];
+                    var f = styles.createElementNS(sns, "font"); f.innerHTML = inner; fs.appendChild(f);
+                    fs.setAttribute("count", fs.getElementsByTagName("font").length);
+                    return fs.getElementsByTagName("font").length - 1;
+                }
+                function addXf(fontId) {
+                    var xs = styles.getElementsByTagName("cellXfs")[0];
+                    var x = styles.createElementNS(sns, "xf");
+                    x.setAttribute("numFmtId", "0"); x.setAttribute("fontId", String(fontId)); x.setAttribute("fillId", "0");
+                    x.setAttribute("borderId", "0"); x.setAttribute("applyFont", "1"); x.setAttribute("applyAlignment", "1");
+                    var al = styles.createElementNS(sns, "alignment"); al.setAttribute("horizontal", "center"); al.setAttribute("vertical", "center");
+                    x.appendChild(al); xs.appendChild(x);
+                    xs.setAttribute("count", xs.getElementsByTagName("xf").length);
+                    return String(xs.getElementsByTagName("xf").length - 1);
+                }
+                var sName = addXf(addFont('<b/><sz val="16"/><name val="Arial"/>'));
+                var sPlain = addXf(addFont('<sz val="11"/><name val="Arial"/>'));
+                var sRed = addXf(addFont('<b/><sz val="13"/><color rgb="FFD00000"/><name val="Arial"/>'));
                 var data = sheet.getElementsByTagName("sheetData")[0];
                 var existing = Array.prototype.slice.call(data.getElementsByTagName("row"));
-                // Drop DataTables' own title row and merges; the header replaces them.
-                if (existing.length && title && existing[0].textContent.indexOf(title) === 0) {
-                    data.removeChild(existing.shift());
-                }
-                var merges = sheet.getElementsByTagName("mergeCells")[0];
-                if (merges && merges.parentNode) merges.parentNode.removeChild(merges);
-                var headerRows = lines.map(function (t, i) { return { t: t, s: i === 0 ? "2" : "0" }; });
-                if (title) headerRows.push({ t: title, s: redStyle });
-                if (period) headerRows.push({ t: period, s: "0" });
+                if (existing.length && title && existing[0].textContent.indexOf(title) === 0) data.removeChild(existing.shift());
+                var oldMerge = sheet.getElementsByTagName("mergeCells")[0];
+                if (oldMerge && oldMerge.parentNode) oldMerge.parentNode.removeChild(oldMerge);
+                var ncols = 1;
+                existing.forEach(function (row) { ncols = Math.max(ncols, row.getElementsByTagName("c").length); });
+                var headerRows = [];
+                if (h.business_name) headerRows.push({ t: h.business_name, s: sName });
+                if (h.gst_number) headerRows.push({ t: "GST NO: " + h.gst_number, s: sPlain });
+                if (h.phone) headerRows.push({ t: "Phone: " + h.phone, s: sPlain });
+                if (title) headerRows.push({ t: title, s: sRed });
+                if (period) headerRows.push({ t: period, s: sPlain });
                 var shift = headerRows.length;
                 var firstR = existing.length ? Number(existing[0].getAttribute("r")) : 1;
                 existing.forEach(function (row) {
@@ -527,13 +553,21 @@
                 });
                 var ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
                 var ref = data.firstChild;
+                var lastCol = ""; (function () { var n = ncols; while (n > 0) { var m = (n - 1) % 26; lastCol = String.fromCharCode(65 + m) + lastCol; n = Math.floor((n - 1) / 26); } })();
+                var mergeXml = "";
                 headerRows.forEach(function (hr, i) {
                     var row = sheet.createElementNS(ns, "row"); row.setAttribute("r", String(i + 1));
                     var cell = sheet.createElementNS(ns, "c"); cell.setAttribute("r", "A" + (i + 1)); cell.setAttribute("t", "inlineStr"); cell.setAttribute("s", hr.s);
                     var is = sheet.createElementNS(ns, "is"); var tt = sheet.createElementNS(ns, "t"); tt.textContent = hr.t;
                     is.appendChild(tt); cell.appendChild(is); row.appendChild(cell);
                     data.insertBefore(row, ref);
+                    if (ncols > 1) mergeXml += '<mergeCell ref="A' + (i + 1) + ":" + lastCol + (i + 1) + '"/>';
                 });
+                if (mergeXml) {
+                    var mc = sheet.createElementNS(ns, "mergeCells"); mc.innerHTML = mergeXml;
+                    mc.setAttribute("count", String(headerRows.length));
+                    data.parentNode.insertBefore(mc, data.nextSibling);
+                }
             }
             if (typeof userCustomize === "function") userCustomize.apply(this, arguments);
         };
