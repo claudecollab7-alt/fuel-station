@@ -41,7 +41,7 @@ $initialRef=substr(trim((string)($_GET['ref']??'')),0,400);
 </head><body><div class="app-shell">
 <?php require __DIR__.'/include/sidebar.php'; ?><main class="main-stage">
 <?php require __DIR__.'/include/topbar.php'; ?><section class="page-content">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229b"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229c"></script>
 <div class="page-head d-flex flex-wrap justify-content-between align-items-center gap-3">
  <div><h1 class="ui-visual-heading"><img src="<?= web_h(credit_invoices_ui_icon('document')) ?>" alt="" aria-hidden="true"><span><?= web_h($pageTitle) ?></span></h1></div>
  <div class="d-flex gap-2 flex-wrap justify-content-end ms-auto ui-visual-actions">

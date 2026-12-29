@@ -29,7 +29,7 @@ $pageTitle='Lubes Stock Variation';
 </style></head><body><div class="app-shell">
 <?php require __DIR__.'/include/sidebar.php'; ?><main class="main-stage"><?php require __DIR__.'/include/topbar.php'; ?>
 <section class="page-content">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229b"></script><script src="assets/js/global-select.js"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229c"></script><script src="assets/js/global-select.js"></script>
 <div class="card mb-3"><div class="card-body lv-toolbar"><div class="lv-heading"><img src="assets/img/menu/report-lubes-sale-variance.webp" alt=""><h1>Lubes Stock Variation</h1></div><button type="button" id="lvRefresh" class="btn btn-outline-primary" disabled><i data-lucide="refresh-cw"></i> Refresh Stock</button></div></div>
 <div id="lvError" class="alert alert-danger" role="alert" hidden></div>
 <div id="lvContent" hidden>

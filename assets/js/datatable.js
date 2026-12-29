@@ -482,15 +482,16 @@
                     doc.pageMargins = [18, 18, 18, 18];
                     doc.defaultStyle = Object.assign({}, doc.defaultStyle, { fontSize: cols > 10 ? 6.5 : cols > 7 ? 7.5 : 9 });
                 }
-                var head = [];
                 var nameStack = [];
                 if (h.business_name) nameStack.push({ text: h.business_name, bold: true, fontSize: 16, alignment: "center" });
                 if (h.gst_number) nameStack.push({ text: "GST NO: " + h.gst_number, alignment: "center", fontSize: 10 });
                 if (h.phone) nameStack.push({ text: "Phone: " + h.phone, alignment: "center", fontSize: 10 });
-                if (h.logo) head.push({ columns: [{ image: h.logo, fit: [46, 46], width: 50 }, { stack: nameStack, width: "*", margin: [0, 2, 0, 0] }, { text: "", width: 50 }], margin: [0, 0, 0, 2] });
-                else head.push({ stack: nameStack, margin: [0, 0, 0, 2] });
-                if (title) head.push({ text: title, color: "#d00000", bold: true, fontSize: 13, alignment: "center", margin: [0, 0, 0, 1] });
-                if (period) head.push({ text: period, alignment: "center", fontSize: 10, margin: [0, 0, 0, 4] });
+                if (title) nameStack.push({ text: title, color: "#d00000", bold: true, fontSize: 13, alignment: "center", margin: [0, 2, 0, 0] });
+                if (period) nameStack.push({ text: period, alignment: "center", fontSize: 10 });
+                // One block: the logo sits beside all lines, so empty GST/Phone leave no gap.
+                var head = [];
+                if (h.logo) head.push({ columns: [{ image: h.logo, fit: [46, 46], width: 50 }, { stack: nameStack, width: "*" }, { text: "", width: 50 }], margin: [0, 0, 0, 6] });
+                else head.push({ stack: nameStack, margin: [0, 0, 0, 6] });
                 doc.content = head.concat(content || []);
             } else if (kind === "print") {
                 var win = a;

@@ -33,7 +33,7 @@ $headScripts=[
 <section class="page-content">
 <script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script>
 <script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script>
-<script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229b"></script>
+<script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229c"></script>
 <!-- Quick access actions share the existing page header; no additional action card. -->
 <div class="page-head">
   <div>

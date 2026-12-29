@@ -27,7 +27,7 @@ $headScripts=[
 </head><body><div class="app-shell">
 <?php require __DIR__.'/include/sidebar.php'; ?><main class="main-stage">
 <?php require __DIR__.'/include/topbar.php'; ?><section class="page-content">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229b"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229c"></script>
 <div class="page-head"><div><h1><?php echo web_h($pageTitle); ?></h1>
   <p>Opening, purchases, sales, transfers, adjustments and closing quantities by lube.</p></div>
   <div class="buttons d-flex flex-wrap gap-2 align-items-center justify-content-end">

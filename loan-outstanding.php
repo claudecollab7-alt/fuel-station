@@ -10,7 +10,7 @@ $headScripts=['https://code.jquery.com/jquery-3.7.1.min.js','https://cdn.datatab
 <link rel="stylesheet" href="assets/css/style.css"><script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
 <?php foreach($headScripts as $src): ?><script src="<?= web_h($src) ?>"></script><?php endforeach; ?></head>
 <body><div class="app-shell"><?php require __DIR__.'/include/sidebar.php'; ?><main class="main-stage"><?php require __DIR__.'/include/topbar.php'; ?><section class="page-content">
-<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229b"></script>
+<script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script><script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/global-select.js"></script><script src="assets/js/datatable.js?v=20261229c"></script>
 <div class="page-head"><div><h1>All Outstanding Loans</h1></div><div class="d-flex align-items-center flex-wrap gap-2">
  <strong class="fs-5" id="olOutstandingTotal">₹0.00</strong>
  <button type="button" id="olAddLoan" class="btn btn-success"><i data-lucide="plus-circle"></i> Add Loan</button>
