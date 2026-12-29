@@ -63,7 +63,7 @@ $hasCustomers=is_file(__DIR__.'/credit-customers.php');
 <script src="assets/js/theme.js"></script>
 <script src="assets/js/layout.js"></script>
 <script src="assets/js/global-select.js"></script>
-<script src="assets/js/datatable.js?v=20261229c"></script>
+<script src="assets/js/datatable.js?v=20261229d"></script>
 <div class="page-head"><div><h1 class="cs-visual-title"><img src="assets/img/credit-slips-ui/slip.webp" alt="" aria-hidden="true"><span><?= $isCreate?'Add Credit Slips':'All Credit Slips' ?></span></h1></div>
 <div class="buttons d-flex flex-wrap justify-content-end gap-2 ms-auto">
 <?php if($isCreate): ?>

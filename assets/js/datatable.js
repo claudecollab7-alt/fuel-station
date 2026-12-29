@@ -458,6 +458,45 @@
         return "";
     }
     function escHtml(v) { return String(v == null ? "" : v).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+    // Put the logo into the xlsx: drawing part + relationships + content types. The Buttons zip writer only
+    // accepts XML, so the PNG bytes ride in as a marker text and JSZip.file is patched for that one write.
+    function addExcelLogo(x, sheet, dataUrl) {
+        var parse = function (xml) { return new DOMParser().parseFromString(xml, "text/xml"); };
+        var b64 = dataUrl.replace(/^data:image\/png;base64,/, "");
+        var EMU = 9525 * 46;
+        var drawing = parse('<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+            '<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>38100</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>38100</xdr:rowOff></xdr:from><xdr:ext cx="' + EMU + '" cy="' + EMU + '"/>' +
+            '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>' +
+            '<xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>' +
+            '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + EMU + '" cy="' + EMU + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>');
+        var relNs = "http://schemas.openxmlformats.org/package/2006/relationships";
+        var drawingRels = parse('<Relationships xmlns="' + relNs + '"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/logo.png"/></Relationships>');
+        var sheetRels = parse('<Relationships xmlns="' + relNs + '"><Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>');
+        x.xl.drawings = { "drawing1.xml": drawing, _rels: { "drawing1.xml.rels": drawingRels } };
+        x.xl.media = { "logo.png": drawing.createTextNode("__DTLOGO__" + b64) };
+        x.xl.worksheets._rels = x.xl.worksheets._rels || {};
+        x.xl.worksheets._rels["sheet1.xml.rels"] = sheetRels;
+        var dr = sheet.createElementNS(sheet.documentElement.namespaceURI, "drawing");
+        dr.setAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "r:id", "rIdLogo");
+        sheet.documentElement.appendChild(dr);
+        var ct = x["[Content_Types].xml"];
+        var ctNs = ct.documentElement.namespaceURI;
+        var def = ct.createElementNS(ctNs, "Default"); def.setAttribute("Extension", "png"); def.setAttribute("ContentType", "image/png");
+        ct.documentElement.insertBefore(def, ct.documentElement.firstChild);
+        var ov = ct.createElementNS(ctNs, "Override"); ov.setAttribute("PartName", "/xl/drawings/drawing1.xml");
+        ov.setAttribute("ContentType", "application/vnd.openxmlformats-officedocument.drawing+xml");
+        ct.documentElement.appendChild(ov);
+        var Z = window.JSZip;
+        if (Z && Z.prototype && !Z.prototype.__dtLogoPatched) {
+            var orig = Z.prototype.file;
+            Z.prototype.file = function (name, content, opts) {
+                if (typeof content === "string" && content.indexOf("__DTLOGO__") === 0) return orig.call(this, name, content.slice(10), { base64: true });
+                return orig.apply(this, arguments);
+            };
+            Z.prototype.__dtLogoPatched = true;
+            window.setTimeout(function () { Z.prototype.file = orig; delete Z.prototype.__dtLogoPatched; }, 0);
+        }
+    }
     function customizeExport(kind, userCustomize) {
         return function (a, b, c) {
             var h = exportHeader || {};
@@ -567,7 +606,12 @@
                 if (mergeXml) {
                     var mc = sheet.createElementNS(ns, "mergeCells"); mc.innerHTML = mergeXml;
                     mc.setAttribute("count", String(headerRows.length));
-                    data.parentNode.insertBefore(mc, data.nextSibling);
+                    var after = data.nextSibling;
+                    if (after && after.nodeName === "autoFilter") after = after.nextSibling;
+                    data.parentNode.insertBefore(mc, after);
+                }
+                if (h.logo && /^data:image\/png;base64,/.test(h.logo)) {
+                    try { addExcelLogo(a, sheet, h.logo); } catch (e) { /* export continues without the logo */ }
                 }
             }
             if (typeof userCustomize === "function") userCustomize.apply(this, arguments);

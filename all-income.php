@@ -23,7 +23,7 @@ $common='assets/img/common/';
 <main class="main-stage"><?php require __DIR__.'/include/topbar.php'; ?>
 <section class="page-content">
 <script src="assets/js/toaster.js"></script><script src="assets/js/app.js"></script>
-<script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229c"></script>
+<script src="assets/js/theme.js"></script><script src="assets/js/layout.js"></script><script src="assets/js/datatable.js?v=20261229d"></script>
 
 <div class="page-head">
  <div><h1 class="ui-visual-heading"><img src="<?=web_h($common.'ledger.webp')?>" alt="" aria-hidden="true"><span>All Income</span></h1></div>
