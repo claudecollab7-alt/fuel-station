@@ -268,13 +268,6 @@ const icons=()=>{if(window.lucide)window.lucide.createIcons();};
 const error=msg=>{const x=el('dhError');x.textContent=msg||'';x.hidden=!msg;};
 const api=(query)=>App.api('api/cashier-duty-history.php?'+query);
 const historyToast=txt=>window.showToast?.(txt,{type:'danger',duration:0,title:'Duty History Error'});
-// Explains why a closed duty cannot be reopened while the cashier has another open duty, with a link to End that duty first.
-function openDutyToast(d,o){
- if(!o||!window.showToast)return false;
- const t=window.showToast(d.cashier+' still has open duty #'+o.id+' ('+fmtDate(o.date)+', '+o.shift+'). Close it first with End Duty, then reopen duty #'+(d.id||'')+' ('+fmtDate(d.date)+', '+d.shift+'). After you correct the reopened duty, it must be closed again with End Duty.',{type:'danger',duration:0,title:'Cannot reopen duty yet'});
- const link=make('a','btn btn-sm btn-light mt-2','Go to open duty #'+o.id+' to End Duty');link.href='#';
- link.addEventListener('click',ev=>{ev.preventDefault();if(!AppRuntime.setWorkingDate(o.date)){historyToast('Unable to select the open duty working date. Set it in the header and retry.');return;}location.href='cashier-shift-closing.php?shift_ref='+encodeURIComponent(o.ref);});
- t?.element?.querySelector('.global-toast-body')?.append(link);return true;}
 const setBusy=v=>{busy=v;el('dhPrevMonth').disabled=v;el('dhNextMonth').disabled=v;};
 function renderCalendar(data){
  const [y,m]=viewMonth.split('-').map(Number);const start=new Date(y,m-1,1).getDay();const days=new Date(y,m,0).getDate();
@@ -355,7 +348,7 @@ const detailField=(name,val)=>{const x=make('div','dh-detail-row');x.append(make
 function tableFor(cols,rows){const tab=make('table','dh-detail-table');const head=make('thead'),tr=make('tr');cols.forEach(c=>tr.append(make('th','',c)));head.append(tr);tab.append(head);const body=make('tbody');rows.forEach(arr=>{const r=make('tr');arr.forEach(v=>r.append(make('td','',v)));body.append(r);});tab.append(body);const wrap=make('div','table-responsive');wrap.append(tab);return wrap;}
 const DP=window.DutyPrint;
 const {gunColumns,creditColumns,gunReportRows,collectionReportRows,creditReportRows,escapeHtml}=DP;
-function showDetails(d,editMode=false){const b=el('dhDetailsBody');b.replaceChildren();if(editMode&&d.finalized&&d.open_duty){bootstrap.Modal.getOrCreateInstance(el('dhDetailsModal')).hide();openDutyToast(d,d.open_duty);return;}el('dhDetailsTitle').textContent=d.cashier+' – '+d.shift;
+function showDetails(d,editMode=false){const b=el('dhDetailsBody');b.replaceChildren();el('dhDetailsTitle').textContent=d.cashier+' – '+d.shift;
  const fields=make('div','dh-detail-grid');
  [['Cashier',d.cashier],['Duty Date',fmtDate(d.date)],['Shift',d.shift],['Duty Status',d.status],['Started',d.started_at],['Ended',d.ended_at||'Still on duty'],['Net Collection Due',d.finalized?fmtMoney(d.expected):'Not finalized'],['Actual Received',d.finalized?fmtMoney(d.declared):'Not finalized'],['Difference (+ Excess / − Shortage)',d.finalized?fmtMoney(d.difference):'Not finalized']].forEach(([a,v])=>fields.append(detailField(a,v)));
  b.append(fields,make('h3','fs-6 mt-4','Assigned Guns'),tableFor(gunColumns,gunReportRows(d)));
@@ -373,7 +366,7 @@ function showDetails(d,editMode=false){const b=el('dhDetailsBody');b.replaceChil
      try{const result=await App.api('api/cashier-shift-closing.php',{method:'POST',body:{operation:'reopen_completed',shift_ref:d.ref,previous_end:d.ended_at,revision:d.reopen_revision,reason:reason.value.trim(),confirm_reopen:true}});window.showToast?.(result.message,{type:'success',duration:5});
        // Open the duty on its original date, not the browser's current date.
        AppRuntime.setWorkingDate(result.data.duty_date);location.href='cashier-shift-closing.php?shift_ref='+encodeURIComponent(result.data.shift_ref);
-     }catch(e){if(!openDutyToast(d,e.errors&&e.errors.open_duty))historyToast(e.message||'Unable to reopen duty.');button.disabled=false;}
+     }catch(e){historyToast(e.message||'Unable to reopen duty.');button.disabled=false;}
    });if(editMode){b.prepend(panel);b.scrollTop=0;}else{b.append(panel);}
  }
  if(!d.finalized)b.append(make('p','alert alert-warning mt-3',d.status==='Completed'?'Reconciliation pending: the recorded duty has no finalized financial reconciliation. Review actual readings and collections before treating sales as final.':'Final reconciliation is not available for this duty.'));
