@@ -142,8 +142,8 @@ function cl_report(PDO $db,int $branch,int $group,string $from,string $to,string
     // into the receipt totals, which could count one collection more than once.
     $paySQL="SELECT c.id,c.receipt_no,c.received_at AS event_at,c.amount,c.denominations_json,
         (SELECT COUNT(*) FROM payment_allocations pa JOIN payment_methods pm ON pm.id=pa.payment_method_id WHERE pa.collection_id=c.id AND pm.method_code='CASH' AND pa.clearing_status IN (1,2) AND pa.amount=c.amount)=1 AND (SELECT COUNT(*) FROM payment_allocations pa WHERE pa.collection_id=c.id)=1 AS cash_only,
-        COALESCE((SELECT GROUP_CONCAT(DISTINCT pm.method_name ORDER BY pm.method_name SEPARATOR ', ')
-          FROM payment_allocations pa JOIN payment_methods pm ON pm.id=pa.payment_method_id WHERE pa.collection_id=c.id),'') AS payment_mode,
+        COALESCE((SELECT GROUP_CONCAT(DISTINCT CONCAT(IF(pm.method_code='UPI','Wallet',pm.method_name),COALESCE(CONCAT(' - ',w.wallet_name),''),COALESCE(CONCAT(' - ',sm.machine_name),''),IF(pa.cheque_no IS NULL,'',CONCAT(' - Cheque ',pa.cheque_no,COALESCE(DATE_FORMAT(pa.cheque_date,' / %d-%m-%Y'),''),COALESCE(CONCAT(' / ',ba.bank_name),'')))) ORDER BY pm.method_name SEPARATOR ', ')
+          FROM payment_allocations pa JOIN payment_methods pm ON pm.id=pa.payment_method_id LEFT JOIN wallet_accounts w ON w.id=pa.wallet_id LEFT JOIN swiping_machines sm ON sm.id=pa.card_machine_id LEFT JOIN bank_accounts ba ON ba.id=pa.cheque_bank_account_id WHERE pa.collection_id=c.id),'') AS payment_mode,
         COALESCE((SELECT GROUP_CONCAT(DISTINCT pa.reference_no ORDER BY pa.reference_no SEPARATOR ', ')
           FROM payment_allocations pa WHERE pa.collection_id=c.id AND pa.reference_no IS NOT NULL AND pa.reference_no<>''),'') AS payment_reference
         FROM collections c WHERE c.indent_group_id=? AND c.branch_id=? AND c.status=1".$tempCondition.
