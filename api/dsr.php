@@ -437,37 +437,43 @@ function dsr_income_range(PDO $db,int $branch,string $from,string $to):array {
     return ['rows'=>$rows,'mismatches'=>$mismatches,'types'=>array_values(array_unique($types)),'modes'=>$modes];
 }
 
-function dsr_lock_ready(PDO $db): bool { return dsr_has($db,'day_lock_log') && dsr_has($db,'day_dsr_snapshots'); }
-function dsr_lock_info(PDO $db,int $dayId): ?array {
-    if(!$dayId||!dsr_lock_ready($db))return null;
-    $r=dsr_rows($db,'SELECT s.version,s.locked_at,COALESCE(u.name,\'—\') AS locked_by_name FROM day_dsr_snapshots s LEFT JOIN users u ON u.id=s.locked_by WHERE s.operational_day_id=? AND s.status=1 ORDER BY s.version DESC LIMIT 1',[$dayId]);
-    return $r?$r[0]:null;
+function dsr_lock_ready(PDO $db): bool { return true; }
+/** Latest lock record of a locked day, read from the audit log (action 57 = Lock DSR). */
+function dsr_lock_record(PDO $db,int $branch,int $dayId): ?array {
+    if(!$dayId)return null;
+    $r=dsr_rows($db,'SELECT a.new_data,a.created_at,COALESCE(u.name,\'—\') AS locked_by_name FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id WHERE a.action_id=? AND a.record_id=? AND a.branch_id=? ORDER BY a.id DESC LIMIT 1',[ACTION_LOCK_DSR,$dayId,$branch]);
+    if(!$r)return null;
+    $d=json_decode((string)$r[0]['new_data'],true);
+    return ['snapshot'=>is_array($d)?($d['snapshot']??null):null,'locked_at'=>$r[0]['created_at'],'locked_by_name'=>$r[0]['locked_by_name']];
 }
-function dsr_lock_history(PDO $db,int $dayId): array {
-    if(!$dayId||!dsr_lock_ready($db))return [];
-    return dsr_rows($db,'SELECT l.action,l.reason,l.created_at,COALESCE(u.name,\'—\') AS user_name FROM day_lock_log l LEFT JOIN users u ON u.id=l.user_id WHERE l.operational_day_id=? ORDER BY l.id DESC LIMIT 20',[$dayId]);
+function dsr_lock_info(PDO $db,int $branch,int $dayId): ?array {
+    $r=dsr_lock_record($db,$branch,$dayId);
+    return $r?['locked_at'=>$r['locked_at'],'locked_by_name'=>$r['locked_by_name']]:null;
+}
+function dsr_lock_history(PDO $db,int $branch,int $dayId): array {
+    if(!$dayId)return [];
+    $rows=dsr_rows($db,'SELECT a.action_id,a.created_at,a.new_data,COALESCE(u.name,\'—\') AS user_name FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id WHERE a.action_id IN (?,?) AND a.record_id=? AND a.branch_id=? ORDER BY a.id DESC LIMIT 20',[ACTION_LOCK_DSR,ACTION_UNLOCK_DSR,$dayId,$branch]);
+    $out=[];
+    foreach($rows as $x){$d=json_decode((string)$x['new_data'],true);$out[]=['action'=>(int)$x['action_id']===ACTION_LOCK_DSR?1:2,'reason'=>is_array($d)?($d['reason']??null):null,'created_at'=>$x['created_at'],'user_name'=>$x['user_name']];}
+    return $out;
 }
 /** Day report as shown on screen: a locked day shows the frozen copy taken when it was locked. */
 function dsr_report_view(PDO $db,array $access,int $branch,int $company,string $date,int $shift,int $employee): array {
     $day=dsr_day_row($db,$branch,$date);$dayId=(int)$day['id'];
     $locked=$dayId>0&&(int)$day['status']!==1;
-    $frozen=false;$r=null;
-    if($locked&&!$shift&&!$employee&&dsr_lock_ready($db)){
-        $j=dsr_one($db,'SELECT snapshot_json FROM day_dsr_snapshots WHERE operational_day_id=? AND status=1 ORDER BY version DESC LIMIT 1',[$dayId]);
-        if($j!==false&&$j!==null){$r=json_decode((string)$j,true);if(is_array($r)){$frozen=true;$r['filters']=dsr_filters($db,$branch);}else $r=null;}
-    }
+    $frozen=false;$r=null;$rec=$locked?dsr_lock_record($db,$branch,$dayId):null;
+    if($rec&&!$shift&&!$employee&&is_array($rec['snapshot'])){$r=$rec['snapshot'];$r['filters']=dsr_filters($db,$branch);$frozen=true;}
     if($r===null)$r=dsr_report($db,$branch,$company,$date,$shift,$employee);
     $actions=$access['actions']??[];
     $r['day_id']=$dayId;$r['day_status']=(int)$day['status'];
     $r['locked']=$locked;$r['frozen']=$frozen;
-    $r['lock_info']=$locked?dsr_lock_info($db,$dayId):null;
-    $r['lock_history']=dsr_lock_history($db,$dayId);
-    $r['can_lock']=in_array(ACTION_LOCK_DSR,$actions,true)&&$dayId>0&&!$locked&&dsr_lock_ready($db);
-    $r['can_unlock']=in_array(ACTION_UNLOCK_DSR,$actions,true)&&$locked&&dsr_lock_ready($db);
+    $r['lock_info']=$rec?['locked_at'=>$rec['locked_at'],'locked_by_name'=>$rec['locked_by_name']]:null;
+    $r['lock_history']=dsr_lock_history($db,$branch,$dayId);
+    $r['can_lock']=in_array(ACTION_LOCK_DSR,$actions,true)&&$dayId>0&&!$locked;
+    $r['can_unlock']=in_array(ACTION_UNLOCK_DSR,$actions,true)&&$locked;
     return $r;
 }
 function dsr_lock_day(PDO $db,array $user,array $access,int $branch,int $company,string $date): array {
-    if(!dsr_lock_ready($db))dsr_fail('DSR locking is not installed. Import sql/2026_12_30_dsr_lock.sql first.',409);
     $s=$db->prepare('SELECT id,status FROM operational_days WHERE branch_id=? AND business_date=? FOR UPDATE');
     $s->execute([$branch,$date]);$day=$s->fetch(PDO::FETCH_ASSOC);
     if(!$day)dsr_fail('There is no DSR day for this date. Open the day first.',404);
@@ -480,21 +486,18 @@ function dsr_lock_day(PDO $db,array $user,array $access,int $branch,int $company
     }
     $snapshot=dsr_report($db,$branch,$company,$date,0,0);
     $snapshot['day_status']=1;
-    $version=(int)dsr_one($db,'SELECT COALESCE(MAX(version),0)+1 FROM day_dsr_snapshots WHERE operational_day_id=?',[$dayId]);
     $uid=(int)$user['id'];
-    $db->prepare('UPDATE day_dsr_snapshots SET status=2 WHERE operational_day_id=? AND status=1')->execute([$dayId]);
-    $db->prepare('INSERT INTO day_dsr_snapshots (operational_day_id,version,snapshot_json,status,locked_by,locked_at) VALUES (?,?,?,1,?,NOW())')
-       ->execute([$dayId,$version,json_encode($snapshot,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE),$uid]);
     $q=$db->prepare('UPDATE operational_days SET status=3 WHERE id=? AND status=1');$q->execute([$dayId]);
     if($q->rowCount()!==1)dsr_fail('DSR day changed. Refresh and retry.',409);
     $ex=dsr_one($db,'SELECT id FROM day_closings WHERE operational_day_id=? ORDER BY id DESC LIMIT 1',[$dayId]);
     if($ex)$db->prepare('UPDATE day_closings SET status=1,approved_by=?,closed_at=NOW(),note=? WHERE id=?')->execute([$uid,'DSR locked',(int)$ex]);
     else $db->prepare('INSERT INTO day_closings (operational_day_id,approved_by,closed_at,status,note) VALUES (?,?,NOW(),1,?)')->execute([$dayId,$uid,'DSR locked']);
-    $db->prepare('INSERT INTO day_lock_log (branch_id,operational_day_id,business_date,action,user_id,reason) VALUES (?,?,?,1,?,NULL)')->execute([$branch,$dayId,$date,$uid]);
-    return ['day_id'=>$dayId,'version'=>$version];
+    // The frozen copy lives in the audit log entry for this lock; written here so a failure cancels the lock.
+    $db->prepare('INSERT INTO audit_logs (company_id,branch_id,user_id,menu_id,action_id,record_id,new_data,ip_address,created_at) VALUES (?,?,?,?,?,?,?,?,NOW())')
+       ->execute([$company,$branch,$uid,(int)$access['menu']['id'],ACTION_LOCK_DSR,$dayId,json_encode(['operation'=>'lock_day','date'=>$date,'snapshot'=>$snapshot],JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE),request_ip()]);
+    return ['day_id'=>$dayId];
 }
 function dsr_unlock_day(PDO $db,array $user,int $branch,string $date,string $reason): array {
-    if(!dsr_lock_ready($db))dsr_fail('DSR locking is not installed. Import sql/2026_12_30_dsr_lock.sql first.',409);
     if(function_exists('mb_strlen')?mb_strlen($reason)<5:strlen($reason)<5)dsr_fail('Enter the reason for unlocking (at least 5 characters).');
     $s=$db->prepare('SELECT id,status FROM operational_days WHERE branch_id=? AND business_date=? FOR UPDATE');
     $s->execute([$branch,$date]);$day=$s->fetch(PDO::FETCH_ASSOC);
@@ -507,8 +510,6 @@ function dsr_unlock_day(PDO $db,array $user,int $branch,string $date,string $rea
     $uid=(int)$user['id'];
     $db->prepare('UPDATE operational_days SET status=1 WHERE id=?')->execute([$dayId]);
     $db->prepare('UPDATE day_closings SET status=2,note=? WHERE operational_day_id=? AND status=1')->execute([mb_substr('Unlocked: '.$reason,0,255),$dayId]);
-    $db->prepare('UPDATE day_dsr_snapshots SET status=2,unlocked_at=NOW() WHERE operational_day_id=? AND status=1')->execute([$dayId]);
-    $db->prepare('INSERT INTO day_lock_log (branch_id,operational_day_id,business_date,action,user_id,reason) VALUES (?,?,?,2,?,?)')->execute([$branch,$dayId,$date,$uid,mb_substr($reason,0,255)]);
     return ['day_id'=>$dayId];
 }
 
@@ -562,10 +563,14 @@ try {
     $db->beginTransaction();
     if ($operation==='lock_day'||$operation==='unlock_day') {
         if($operation==='lock_day')$res=dsr_lock_day($db,$user,$access,$branch,$company,$date);
-        else $res=dsr_unlock_day($db,$user,$branch,$date,trim((string)($body['reason']??'')));
+        else {
+            $reason=trim((string)($body['reason']??''));
+            $res=dsr_unlock_day($db,$user,$branch,$date,$reason);
+            // Written inside the same transaction so the reason is never lost.
+            $db->prepare('INSERT INTO audit_logs (company_id,branch_id,user_id,menu_id,action_id,record_id,new_data,ip_address,created_at) VALUES (?,?,?,?,?,?,?,?,NOW())')
+               ->execute([$company,$branch,(int)$user['id'],(int)$access['menu']['id'],ACTION_UNLOCK_DSR,$res['day_id'],json_encode(['operation'=>'unlock_day','date'=>$date,'reason'=>mb_substr($reason,0,255)],JSON_UNESCAPED_UNICODE),request_ip()]);
+        }
         $db->commit();
-        audit_log((int)$user['id'],$action,['branch_id'=>$branch,'company_id'=>$company,'menu_id'=>(int)$access['menu']['id'],'record_id'=>$res['day_id'],
-          'new_data'=>['operation'=>$operation,'date'=>$date,'reason'=>$operation==='unlock_day'?trim((string)($body['reason']??'')):null]]);
         json_success($operation==='lock_day'?'DSR locked. Nothing for '.$date.' can be changed until it is unlocked.':'DSR unlocked. '.$date.' can be edited again.',['date'=>$date,'status'=>(int)dsr_day_row($db,$branch,$date)['status']]);
     }
     if ($operation==='delete_day') {
