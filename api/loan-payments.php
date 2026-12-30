@@ -143,6 +143,7 @@ try {
         if ($payment['parent_type'] !== 'LOAN' || (int)$payment['loan_status'] !== 1) {
             lph_fail('The original loan is inactive. This payment cannot be reversed.', 409);
         }
+        day_lock_guard($db, $branch, (string)$payment['entry_date'], 'Reversing this loan payment');
         // This existing ERP uses reversible entries (status = 2) and one open business day.
         // Retain the original payment and record who reversed it; never hard-delete money movements.
         $q = $db->prepare("UPDATE loan_entries SET status = 2, reversed_by = ?, reversed_at = NOW()

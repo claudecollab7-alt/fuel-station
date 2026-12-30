@@ -100,6 +100,7 @@ $actor=(int)$access['user']['id'];
 $loc=lpi_location($data['location']??2);
 $date=lpi_date((string)($data['inspection_date']??''));
 if($date!==date('Y-m-d'))lpi_fail('Stock settlement is only allowed for today to preserve chronological stock history.');
+day_lock_guard(db(),(int)$branch,$date,'Saving this stock settlement');
 $token=trim((string)($data['request_token']??''));
 if(!preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/iD',$token))lpi_fail('Invalid submission token. Refresh the page and retry.');
 $notes=trim((string)($data['notes']??''));

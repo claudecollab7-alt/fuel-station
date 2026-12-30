@@ -37,6 +37,7 @@ try {
  if($op==='reverse'){
   $id=filter_var($data['id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);if(!$id)bl_fail('Invalid transaction.');
   $r=bl_rows($db,"SELECT * FROM bank_transactions WHERE branch_id=? AND id=? AND status=1 AND transaction_type<>'cash_deposit' FOR UPDATE",[$branch,$id]);if(!$r)bl_fail('Posted transaction not found.',404);$old=$r[0];if(in_array($old['category_id']??'',['edc_settlement','wallet_settlement'],true))bl_fail('Reverse this receipt from its EDC or Wallet Ledger so both records are reversed together.',409);bl_open_day($db,$branch,$old['transaction_date']);
+  day_lock_guard($db,$branch,(string)$old['transaction_date'],'Reversing this bank entry');
   foreach($banks as $b)if(in_array($old['bank_key'],$b['aliases'],true)||in_array($old['destination_bank_key'],$b['aliases'],true))bl_check_date($b,$old['transaction_date']);
   $q=$db->prepare('UPDATE bank_transactions SET status=2,reversed_by=?,reversed_at=NOW() WHERE branch_id=? AND id=? AND status=1');$q->execute([$actor,$branch,$id]);$audit(ACTION_REVERSE,['operation'=>'reverse_bank_transaction'],$old,(int)$id);$db->commit();json_success('Bank transaction reversed.');
  }

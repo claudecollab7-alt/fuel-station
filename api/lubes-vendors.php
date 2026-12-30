@@ -128,7 +128,7 @@ try {
         json_success($status?'Vendor reactivated.':'Vendor deactivated.');
     }
     if($op==='opening'){
-        $id=(int)($data['supplier_id']??0);$date=lv_day($data['entry_date']??'');$amount=lv_money($data['amount']??null);
+        $id=(int)($data['supplier_id']??0);$date=lv_day($data['entry_date']??'');day_lock_guard($db,$branch,$date,'Saving this vendor opening balance');$amount=lv_money($data['amount']??null);
         $kind=(int)($data['entry_type']??0);if(!in_array($kind,[1,2],true))lv_error('Choose Due (+) or Excess (−).');
         $narration=lv_clean($data['narration']??'','notes',255,false);
         $db->beginTransaction();try{

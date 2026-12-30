@@ -178,6 +178,7 @@ $db = db();
 try {
     $db->beginTransaction();
     [$branch, $company] = oba_scope($db, $access['user'], true);
+    day_lock_guard_range($db,$branch,'2000-01-01','9999-12-31','Changing opening balances while a day is locked');
     $rows = oba_rows($db, $branch);
     if (!hash_equals(oba_revision($rows), $data['revision'])) {
         oba_fail('Bank setup or balances changed. Refresh and try again.', 409);

@@ -255,6 +255,7 @@ try {
          foreach($prepared as [$id,$amount,$direction]){
            $party=ln_party($db,$branch,$id,true);if(!(int)$party['status'])ln_error('Cannot set the opening balance for an inactive party.',409);
            $q=$db->prepare("SELECT id,amount,direction,entry_date FROM loan_entries WHERE branch_id=? AND party_id=? AND entry_type='OPENING' FOR UPDATE");$q->execute([$branch,$id]);$old=$q->fetch(PDO::FETCH_ASSOC);
+           day_lock_guard($db,$branch,$date,'Saving this opening balance');if($old)day_lock_guard($db,$branch,(string)$old['entry_date'],'Changing this opening balance');
            $q=$db->prepare("SELECT COUNT(*) FROM loan_entries WHERE branch_id=? AND party_id=? AND status=1 AND entry_type<>'OPENING' AND entry_date<=?");$q->execute([$branch,$id,$date]);
            if((int)$q->fetchColumn())ln_error('Opening date must be before all existing loan transactions for '.$party['party_name'].'.',409);
            if($old){$q=$db->prepare('UPDATE loan_entries SET entry_date=?,amount=?,direction=?,updated_by=?,updated_at=NOW() WHERE id=? AND branch_id=?');$q->execute([$date,$amount,$direction,$actor,$old['id'],$branch]);$entryId=(int)$old['id'];$action=ACTION_UPDATE;}
@@ -269,7 +270,7 @@ try {
        $id=(int)($data['entry_id']??0);$db->beginTransaction();try{
          $q=$db->prepare("SELECT e.*,p.status AS party_status FROM loan_entries e JOIN loan_parties p ON p.id=e.party_id AND p.branch_id=e.branch_id WHERE e.branch_id=? AND e.id=? AND e.entry_type='LOAN' FOR UPDATE");$q->execute([$branch,$id]);$entry=$q->fetch(PDO::FETCH_ASSOC);
          if(!$entry|| (int)$entry['status']!==1)ln_error('Loan is missing or has already been reversed.',409);
-         ln_day($db,$branch,true);
+         ln_day($db,$branch,true);day_lock_guard($db,$branch,(string)$entry['entry_date'],'Reversing this loan');
          $q=$db->prepare("SELECT COUNT(*) FROM loan_entries WHERE branch_id=? AND loan_id=? AND entry_type='PAYMENT' AND status=1");$q->execute([$branch,$id]);
          if((int)$q->fetchColumn()>0)ln_error('This loan has posted payments. Reverse them before reversing the loan.',409);
          $db->prepare('UPDATE loan_entries SET status=2,reversed_by=?,reversed_at=NOW() WHERE branch_id=? AND id=?')->execute([$actor,$branch,$id]);

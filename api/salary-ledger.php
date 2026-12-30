@@ -166,6 +166,7 @@ $actorPermission=($operation==='opening'&&!empty($data['update_existing']))?ACTI
 $access=require_permission('salary-ledger.php',$actorPermission);
 $user=$access['user'];$branch=sl_branch($user);$employee=sl_id($data['employee_ref']??'');
 $day=sl_date($data['date']??'','transaction date');$amount=sl_amount($data['amount']??'');
+day_lock_guard(db(),$branch,$day,'Saving this salary ledger entry');
 $notes=trim((string)($data['notes']??''));if(strlen($notes)>255)json_error('Notes must be 255 characters or fewer.',422);
 $kind=0;$side=0;$cash=['mode'=>null,'bank'=>null,'ref'=>null,'cheque'=>null];
 if($operation==='opening'){
@@ -190,6 +191,7 @@ try{
         if($first!==null && $first!==false && $day>=(string)$first) json_error('Opening balance date must be before the first advance, return or settlement.',422);
         if($opening){
             if(!in_array(ACTION_UPDATE,$access['actions'],true)) json_error('Update permission is required to change an existing opening balance.',403);
+            day_lock_guard($pdo,$branch,(string)$opening['entry_date'],'Changing this opening balance');
             $s=$pdo->prepare('UPDATE employee_salary_ledger SET entry_date=:day,amount=:amount,opening_side=:side,updated_by=:by,updated_at=NOW() WHERE id=:id AND branch_id=:b');
             $s->execute([':day'=>$day,':amount'=>$amount,':side'=>$side,':by'=>(int)$user['id'],':id'=>$opening['id'],':b'=>$branch]);
             $id=(int)$opening['id'];

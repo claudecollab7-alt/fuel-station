@@ -154,6 +154,7 @@ try {
        $db->beginTransaction();
        try {
           $loan=ol_loan($db,$branch,$id,true);
+          day_lock_guard($db,$branch,(string)$loan['entry_date'],'Editing this loan');
           if($due!==''&&$due<$loan['entry_date']) ol_fail('Due date cannot be earlier than loan date.');
           $final=ol_cents($loan['amount'])+ol_cents($interest);
           $paid=ol_paid($db,$branch,$id);
@@ -172,7 +173,7 @@ try {
        $db->beginTransaction();
        try {
           $loan=ol_loan($db,$branch,$id,true);
-          ol_day($db,$branch);
+          ol_day($db,$branch);day_lock_guard($db,$branch,(string)$loan['entry_date'],'Deleting this loan');
           $q=$db->prepare("SELECT COUNT(*) FROM loan_entries WHERE branch_id=? AND loan_id=? AND entry_type='PAYMENT' AND status=1");
           $q->execute([$branch,$id]);
           if ((int)$q->fetchColumn()>0) ol_fail('This loan has posted payments. Reverse those payments first; deletion is blocked.',409);

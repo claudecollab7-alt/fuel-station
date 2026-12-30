@@ -157,6 +157,7 @@ if ($method==='POST') {
     $branch=at_verify_branch($selected);
     $date=at_date($data['date']??'','attendance date');
     $staff=at_staff_filter($data['staff_type']??0);
+    day_lock_guard(db(),(int)$selected,$date,'Saving attendance');
     $rows=$data['rows']??null;
     if (!is_array($rows)||count($rows)<1||count($rows)>300) json_error('Select 1 to 300 employees to save.',422);
     $pdo=db();$pdo->beginTransaction();

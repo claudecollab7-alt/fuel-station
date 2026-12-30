@@ -270,6 +270,7 @@ function ci_allocate_existing(PDO $db,int $branch,int $company,array $user,array
     $id=ci_decode_ref($d['ref']??'','credit-invoice');$receipt=ci_id($d['receipt_id']??0,'receipt');$amount=ci_money($d['amount']??'');
     $db->beginTransaction();try{
         ci_lock_branch($db,$branch);$inv=ci_invoice($db,$branch,$id,true);
+        day_lock_guard($db,$branch,substr((string)$inv['issued_at'],0,10),'Allocating a payment to this invoice');
         if((int)$inv['status']!==2)ci_fail('The invoice is not finalized.',409);
         $balance=ci_money($inv['balance_amount'],true);if($amount>$balance)ci_fail('Allocation exceeds invoice balance.',409);
         $q=$db->prepare('SELECT id,indent_group_id,amount,status FROM collections WHERE id=? AND branch_id=? FOR UPDATE');$q->execute([$receipt,$branch]);$r=$q->fetch(PDO::FETCH_ASSOC);
@@ -278,6 +279,7 @@ function ci_allocate_existing(PDO $db,int $branch,int $company,array $user,array
             $t=$db->prepare('SELECT temporary_credit_id FROM collections WHERE id=?');$t->execute([$receipt]);
             if($t->fetchColumn()!==null)ci_fail('Temporary Credit receipts cannot be applied to a normal credit invoice.',409);
         }
+        $rd=$db->prepare('SELECT operational_day_id FROM collections WHERE id=?');$rd->execute([$receipt]);$rday=(int)$rd->fetchColumn();if($rday>0)day_lock_guard_day($db,$rday,'Allocating this receipt');
         $check=$db->prepare('SELECT COUNT(*) FROM payment_allocations WHERE collection_id=? AND clearing_status<>2');$check->execute([$receipt]);
         if((int)$check->fetchColumn()>0)ci_fail('Receipt payment has not cleared yet. Complete clearing before allocation.',409);
         $q=$db->prepare('SELECT COALESCE(SUM(amount),0) FROM collection_allocations WHERE collection_id=?');$q->execute([$receipt]);
@@ -292,6 +294,7 @@ function ci_allocate_existing(PDO $db,int $branch,int $company,array $user,array
 function ci_edit(PDO $db,int $branch,int $company,array $user,array $d,int $menu): array {
     $id=ci_decode_ref($d['ref']??'','credit-invoice');$due=ci_date($d['due_date']??'','due date');$notes=ci_text($d['notes']??'','notes',500);
     $db->beginTransaction();try{ci_lock_branch($db,$branch);$inv=ci_invoice($db,$branch,$id,true);
+        day_lock_guard($db,$branch,substr((string)$inv['issued_at'],0,10),'Editing this invoice');
         if((int)$inv['status']!==2)ci_fail('Only finalized invoices can be edited.',409);
         $issue=substr($inv['issued_at'],0,10);if($due<$issue)ci_fail('Due date cannot be before bill date.');
         $q=$db->prepare('UPDATE sales SET due_date=?,notes=? WHERE id=? AND branch_id=?');$q->execute([$due,$notes,$id,$branch]);
@@ -302,6 +305,7 @@ function ci_edit(PDO $db,int $branch,int $company,array $user,array $d,int $menu
 function ci_cancel(PDO $db,int $branch,int $company,array $user,array $d,int $menu): array {
     $id=ci_decode_ref($d['ref']??'','credit-invoice');$reason=ci_text($d['reason']??'','cancellation reason',255,true);
     $db->beginTransaction();try{ci_lock_branch($db,$branch);$inv=ci_invoice($db,$branch,$id,true);
+        day_lock_guard($db,$branch,substr((string)$inv['issued_at'],0,10),'Cancelling this invoice');
         if((int)$inv['status']!==2)ci_fail('Only finalized invoices can be cancelled.',409);
         $q=$db->prepare('SELECT COUNT(*) FROM collection_allocations ca JOIN collections c ON c.id=ca.collection_id WHERE ca.sale_id=? AND c.status=1');$q->execute([$id]);
         if((int)$q->fetchColumn())ci_fail('Invoice has posted payment allocations. Reverse/reallocate receipts through an approved finance workflow before cancellation.',409);

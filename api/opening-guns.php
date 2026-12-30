@@ -257,6 +257,7 @@ if(!$clear){try{$date=ogun_date($data['date']??null);}catch(Throwable $e){ogun_h
 $db=db();
 try{
     $db->beginTransaction();[$branch,$company]=ogun_scope($db,$access['user'],true);
+    day_lock_guard_range($db,$branch,'2000-01-01','9999-12-31','Changing opening balances while a day is locked');
     $current=ogun_rows($db,$branch,$company);
     if(!hash_equals(ogun_revision($current),(string)$data['revision']))ogun_fail('Gun names or saved opening readings changed. Refresh and try again.',409);
     if(!$current)ogun_fail('No active guns are available.',409);

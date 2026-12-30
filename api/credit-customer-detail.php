@@ -178,6 +178,7 @@ function cd_save(PDO $db,int $branch,int $company,int $group,array $raw,string $
       $start=filter_var($raw['start']??null,FILTER_VALIDATE_INT);$end=filter_var($raw['end']??null,FILTER_VALIDATE_INT);
       if($start===false||$end===false||$start<1||$end<$start||$end-$start>9999)cd_fail('Enter a valid book range up to 10,000 slips.');
       $vehicle=cd_text($raw['vehicle_no']??'','Vehicle number',30);$date=cd_date($raw['issued_on']??'');if($date>cd_today())cd_fail('Future issue date not allowed.');
+      day_lock_guard($db,$branch,$date,'Issuing this slip book');
       $branchLock=$db->prepare('SELECT id FROM branches WHERE id=? FOR UPDATE');$branchLock->execute([$branch]);
       $q=$db->prepare('SELECT id FROM credit_customer_slip_books WHERE branch_id=? AND series=? AND number_start<=? AND number_end>=? LIMIT 1');
       $q->execute([$branch,$series,$end,$start]);if($q->fetchColumn())cd_fail('Book number range overlaps an existing issued range.',409);

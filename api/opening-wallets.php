@@ -127,6 +127,7 @@ $db = db();
 try {
     $db->beginTransaction();
     [$branch, $company] = owlt_scope($db, $access['user'], true);
+    day_lock_guard_range($db,$branch,'2000-01-01','9999-12-31','Changing opening balances while a day is locked');
     $rows = owlt_rows($db, $branch, true);
     if (!hash_equals(owlt_revision($rows), $data['revision'])) {
         owlt_fail('Wallet accounts or balances have changed. Refresh and try again.', 409);

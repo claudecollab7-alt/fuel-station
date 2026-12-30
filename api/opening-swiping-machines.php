@@ -125,6 +125,7 @@ $db = db();
 try {
     $db->beginTransaction();
     [$branch, $company] = oedc_scope($db, $access['user'], true);
+    day_lock_guard_range($db,$branch,'2000-01-01','9999-12-31','Changing opening balances while a day is locked');
     $rows = oedc_rows($db, $branch);
     if (!hash_equals(oedc_revision($rows), $data['revision'])) {
         oedc_fail('EDC machines or balances have changed. Refresh and try again.', 409);

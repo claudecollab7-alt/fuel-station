@@ -210,7 +210,7 @@ try {
  }
  if($op==='supplier_opening'||$op==='supplier_payment'){
    $sid=(int)($data['supplier_id']??0);if($sid<1)lo_fail('Select a supplier.');lo_supplier($db,$branch,$sid);
-   $day=lo_day($data['entry_date']??'');$amount=lo_amount($data['amount']??0,'amount');if($amount<=0)lo_fail('Enter an amount greater than zero.');
+   $day=lo_day($data['entry_date']??'');day_lock_guard($db,$branch,$day,'Saving this supplier entry');$amount=lo_amount($data['amount']??0,'amount');if($amount<=0)lo_fail('Enter an amount greater than zero.');
    $isPayment=$op==='supplier_payment';$kind=$isPayment?3:(int)($data['entry_type']??0);
    if(!in_array($kind,[1,2,3],true)||(!$isPayment&&$kind===3))lo_fail('Choose opening Due or Excess.');
    $mode=$isPayment?lo_str($data['payment_mode']??'','payment mode',25):'';
@@ -259,7 +259,7 @@ try {
    json_success($isPayment?'Supplier payment recorded.':'Opening balance saved.',['id'=>$id]);
  }
  if($op==='sale'){
-   $day=lo_day($data['sale_date']??'');$token=lo_str($data['request_token']??'','unique request token',36);
+   $day=lo_day($data['sale_date']??'');day_lock_guard($db,$branch,$day,'Saving this lube sale');$token=lo_str($data['request_token']??'','unique request token',36);
    if(!preg_match('/^[a-fA-F0-9-]{20,36}$/',$token))lo_fail('Invalid sale request token.');
    $raw=$data['items']??[];if(!is_array($raw)||count($raw)<1||count($raw)>200)lo_fail('Enter one or more sale items.');
    $note=lo_str($data['notes']??'','notes',255,false);
@@ -292,7 +292,7 @@ try {
  }
  if($op==='purchase'){
    $supplier=(int)($data['supplier_id']??0);if($supplier<1)lo_fail('Select a supplier from the supplier master.');$sup=lo_supplier($db,$branch,$supplier);if(!(int)$sup['status'])lo_fail('Supplier is inactive.');
-   $inv=lo_str($data['invoice_no']??'','invoice number',100);$day=lo_day($data['purchase_date']??'');
+   $inv=lo_str($data['invoice_no']??'','invoice number',100);$day=lo_day($data['purchase_date']??'');day_lock_guard($db,$branch,$day,'Saving this lube purchase');
    $mode=lo_str($data['payment_mode']??'','payment mode',30);if(!in_array($mode,['Cash','UPI','Card','Bank','Credit'],true))lo_fail('Invalid payment mode.');
    $loc=(int)($data['location_type']??1);if(!in_array($loc,[1,2],true))lo_fail('Invalid stock location.');
    $note=lo_str($data['notes']??'','notes',255,false);$round=(!empty($data['round_off']));

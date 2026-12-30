@@ -252,6 +252,7 @@ function cp_cheque_status(PDO $db,int $branch,int $company,array $user,array $ra
     $q=$db->prepare('SELECT c.* FROM collections c WHERE c.id=? AND c.branch_id=? AND c.indent_group_id IS NOT NULL FOR UPDATE');
     $q->execute([$id,$branch]);$row=$q->fetch(PDO::FETCH_ASSOC);
     if(!$row)cp_fail('Payment receipt not found in this branch.',404);
+    if(!empty($row['operational_day_id']))day_lock_guard_day($db,(int)$row['operational_day_id'],'Marking this cheque Cleared or Bounced');
     if((int)$row['status']!==3)cp_fail('Only a Pending cheque can be marked Cleared or Bounced.',409);
     $q=$db->prepare("SELECT pa.id FROM payment_allocations pa JOIN payment_methods pm ON pm.id=pa.payment_method_id WHERE pa.collection_id=? AND pm.method_code='CHEQUE' AND pa.clearing_status=1 FOR UPDATE");
     $q->execute([$id]);$alloc=$q->fetchAll(PDO::FETCH_COLUMN);

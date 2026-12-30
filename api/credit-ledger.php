@@ -302,6 +302,7 @@ function cl_save_opening(PDO $db,int $branch,int $company,array $data,array $use
         $q=$db->prepare('SELECT opening_date,opening_amount,balance_side,notes FROM credit_account_opening_balances WHERE indent_group_id=? FOR UPDATE');
         $q->execute([$group]);$old=$q->fetch(PDO::FETCH_ASSOC);
         $needed=$old?ACTION_UPDATE:ACTION_CREATE;
+        day_lock_guard($db,$branch,$date,'Saving this opening balance');if($old)day_lock_guard($db,$branch,(string)$old['opening_date'],'Changing this opening balance');
         $perms=cl_actions_for($user,'credit-ledger.php');
         if(!in_array($needed,$perms,true))cl_fail(($old?'Update':'Create').' permission is required for opening balances.',403);
         // A snapshot is only safe when no actual slip or receipt is hidden by the cutoff.
@@ -345,7 +346,7 @@ function cl_attachment_upload(PDO $db,int $branch,int $company,array $data,array
     $mime=(new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);$ext=match($mime){'application/pdf'=>'pdf','image/jpeg'=>'jpg','image/png'=>'png',default=>null};if(!$ext)cl_fail('Only PDF, JPG and PNG files are allowed.');
     $name=trim(preg_replace('/[^a-zA-Z0-9_. -]/','_',basename((string)$file['name']))??'');$name=substr(pathinfo($name,PATHINFO_FILENAME),0,120).'.'.$ext;
     $bytes=file_get_contents($file['tmp_name']);if($bytes===false||strlen($bytes)!==$size)cl_fail('Unable to read attachment.');
-    $db->beginTransaction();try{$slip=cl_slip($db,$branch,$id,true);if((int)$slip['status']!==1)cl_fail('Cannot attach a file to a cancelled slip.',409);$old=cl_attachment_info($db,$id);
+    $db->beginTransaction();try{$slip=cl_slip($db,$branch,$id,true);if((int)$slip['status']!==1)cl_fail('Cannot attach a file to a cancelled slip.',409);day_lock_guard_day($db,(int)$slip['day_id'],'Attaching a file to this slip');$old=cl_attachment_info($db,$id);
         $q=$db->prepare('INSERT INTO credit_slip_attachments(indent_issue_id,file_name,mime_type,file_size,file_data,updated_by) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE file_name=VALUES(file_name),mime_type=VALUES(mime_type),file_size=VALUES(file_size),file_data=VALUES(file_data),updated_by=VALUES(updated_by),updated_at=CURRENT_TIMESTAMP');$q->execute([$id,$name,$mime,$size,$bytes,(int)$user['id']]);
         audit_log((int)$user['id'],ACTION_UPDATE,['company_id'=>$company,'branch_id'=>$branch,'menu_id'=>(int)$menu['id'],'record_id'=>$id,'old_data'=>$old,'new_data'=>['operation'=>'slip_attachment','file_name'=>$name,'file_size'=>$size]]);$db->commit();
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
