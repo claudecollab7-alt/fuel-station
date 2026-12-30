@@ -367,6 +367,56 @@ function dsr_report(PDO $db,int $branch,int $company,string $date,int $shift,int
         }
     }
     $r['summary']['cheque_sales']=round($chequeTotal,2);
+    // Payments received by method, each rupee counted once:
+    //  (a) what each finalized duty declared, minus the credit collections that closing folded into its tenders
+    //      (taken from the duty's frozen summary), and
+    //  (b) credit collections of the day from payment_allocations, split by clearing status.
+    // Pending cheques (status 1) are listed apart and never counted as received; bounced/reversed are ignored.
+    $methodRows=dsr_rows($db,'SELECT id,method_code,method_name FROM payment_methods WHERE company_id=? OR company_id IS NULL ORDER BY method_name',[$company]);
+    $methodById=[];foreach($methodRows as $m)$methodById[(int)$m['id']]=$m;
+    $recv=[];
+    $addRecv=function(string $code,string $name,string $part,float $amount) use (&$recv){
+        $code=strtoupper($code);
+        if(!isset($recv[$code]))$recv[$code]=['code'=>$code,'name'=>$name,'duty'=>0.,'credit'=>0.,'pending'=>0.];
+        $recv[$code][$part]+=$amount;
+    };
+    $unfrozen=0;
+    foreach($snapshots as $snapshot){
+        if((int)$snapshot['status']!==2)continue;
+        $saved=json_decode((string)$snapshot['closing_json'],true);
+        if(!is_array($saved)||!is_array($saved['tenders']??null))continue;
+        $fin=$saved['summary']['financial']??null;
+        if(!is_array($fin))$unfrozen++;
+        $creditByMethod=is_array($fin['credit_tenders']??null)?$fin['credit_tenders']:[];
+        foreach($saved['tenders'] as $id=>$amount){
+            $m=$methodById[(int)$id]??null;if(!$m)continue;
+            $direct=(float)$amount-(float)($creditByMethod[(string)(int)$id]??0);
+            if(strtoupper((string)$m['method_code'])==='CASH')$direct-=(float)($fin['credit_cash']??0);
+            $direct=round($direct,2);
+            if($direct>0)$addRecv((string)$m['method_code'],(string)$m['method_name'],'duty',$direct);
+        }
+    }
+    foreach($r['payments'] as $p){
+        $st=(int)$p['clearing_status'];$amt=(float)$p['amount'];
+        if($st===2)$addRecv((string)$p['method_code'],(string)$p['method_name'],'credit',$amt);
+        elseif($st===1){
+            // Only cheques wait for clearing; any other method in status 1 is treated as received.
+            if(strtoupper((string)$p['method_code'])==='CHEQUE')$addRecv((string)$p['method_code'],(string)$p['method_name'],'pending',$amt);
+            else $addRecv((string)$p['method_code'],(string)$p['method_name'],'credit',$amt);
+        }
+    }
+    $recvTotal=0.;$recvPending=0.;$recvRows=[];
+    foreach($recv as $x){
+        $x['duty']=round($x['duty'],2);$x['credit']=round($x['credit'],2);$x['pending']=round($x['pending'],2);
+        $x['total']=round($x['duty']+$x['credit'],2);
+        if($x['total']==0.&&$x['pending']==0.)continue;
+        $recvTotal+=$x['total'];$recvPending+=$x['pending'];$recvRows[]=$x;
+    }
+    usort($recvRows,fn($a,$b)=>strcmp($a['name'],$b['name']));
+    $r['payments_received']=$recvRows;
+    $r['summary']['payments_received']=round($recvTotal,2);
+    $r['summary']['payments_pending']=round($recvPending,2);
+    if($unfrozen)$r['warnings'][]='Some older finalized duties have no frozen credit breakdown; their credit collections may be counted twice in Payments Received.';
     $handovers=dsr_rows($db,'SELECT ec.id,ec.employee_shift_id,ec.amount,emp.name AS cashier
          FROM employee_cash_entries ec JOIN employee_shifts es ON es.id=ec.employee_shift_id
          JOIN employees emp ON emp.id=es.employee_id AND emp.branch_id=?
