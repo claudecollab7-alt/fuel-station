@@ -548,7 +548,7 @@ function csc_finances(PDO $db,array $shift,array $guns): array {
     $q=$db->prepare("SELECT 'collection' AS source_kind,id AS source_id,receipt_no AS ref,amount FROM collections WHERE branch_id=? AND employee_shift_id=? AND status=1");
     $q->execute([$branch,$id]);$sources=array_merge($sources,$q->fetchAll(PDO::FETCH_ASSOC));
     return ['credit_issued'=>round((float)$credit['value'],2),'cash_given'=>round($cashGiven,2),'credit_litres'=>round((float)$credit['qty'],3),
-        'lube_sales'=>round($lube,2),'credit_collections'=>round($collections,2),'cash_handovers'=>csc_cash_received($db,$id),
+        'lube_sales'=>round($lube,2),'credit_collections'=>round($collections,2),'cash_handovers'=>csc_cash_received($db,$id),'credit_cash'=>csc_credit_cash($db,$id),
         'cash_denominations'=>$denomTotals,'cash_counted'=>round($counted,2),'adjustments'=>$adjust,'adjustment_sums'=>$sums,'sources'=>$sources,'credit_issues'=>$creditIssues,'lube_lines'=>$lubeLines];
 }
 
@@ -557,6 +557,13 @@ function csc_cash_received(PDO $db,int $shift): float {
     $q=$db->prepare('SELECT COALESCE(SUM(amount),0) FROM employee_cash_entries WHERE employee_shift_id=? AND entry_type=2');
     $q->execute([$shift]);return round((float)$q->fetchColumn(),2);
 }
+/** Cash taken for credit collections of this duty (Cash mode); it is part of the Cash row but not an office handover. */
+function csc_credit_cash(PDO $db,int $shift): float {
+    $q=$db->prepare("SELECT COALESCE(SUM(pa.amount),0) FROM collections c JOIN payment_allocations pa ON pa.collection_id=c.id JOIN payment_methods pm ON pm.id=pa.payment_method_id WHERE c.employee_shift_id=? AND c.status=1 AND pm.method_code='CASH' AND pa.clearing_status IN (1,2)");
+    $q->execute([$shift]);return round((float)$q->fetchColumn(),2);
+}
+/** Total Cash tender: cash handovers plus cash credit collections. */
+function csc_cash_total(PDO $db,int $shift): float { return round(csc_cash_received($db,$shift)+csc_credit_cash($db,$shift),2); }
 function csc_cash_tenders(array $tenders,array $methods,float $received): array {
     $cashIds=[];
     foreach($methods as $method){
@@ -580,7 +587,7 @@ function csc_detail(PDO $db,array $shift,int $branch,int $company,array $methods
     $q=$db->prepare('SELECT id,name,staff_type FROM employees WHERE branch_id=? AND status=1 AND id<>? AND staff_type IN (1,2,3) ORDER BY name,id');
     $q->execute([$branch,(int)$shift['employee_id']]);$recipients=$q->fetchAll(PDO::FETCH_ASSOC);
     $financial=csc_finances($db,$shift,$guns);$fuel=csc_fuel($guns,$saved['readings'],false);
-    if((int)$shift['status']===1)$saved['tenders']=csc_cash_tenders($saved['tenders'],$methods,$financial['cash_handovers']);
+    if((int)$shift['status']===1)$saved['tenders']=csc_cash_tenders($saved['tenders'],$methods,$financial['cash_handovers']+$financial['credit_cash']);
     $expected=erp_calc_cashier_expected((float)$fuel['total'],$financial);
     $declared=0.;foreach($saved['tenders'] as $v)$declared+=(float)$v;
     $closed=csc_closing_row($db,$id);
@@ -823,7 +830,7 @@ try{
         csc_check_adjustment_dates($financial,$shift,$date);
         $expected=erp_calc_cashier_expected((float)$fuel['total'],$financial);
         if($expected<-0.01)csc_bad('Accountable amount is negative. Check transaction links and readings.',409);
-        $tenders=csc_cash_tenders($tenders,$methods,$financial['cash_handovers']);
+        $tenders=csc_cash_tenders($tenders,$methods,$financial['cash_handovers']+$financial['credit_cash']);
         $declared=erp_calc_cashier_declared($tenders);
         json_success('Closing calculation preview.',['expected'=>$expected,'declared'=>$declared,'difference'=>erp_calc_cashier_difference($declared,$expected),'fuel'=>$fuel]);
     }
@@ -929,7 +936,7 @@ try{
         }
         unset($event);
         $received=csc_cash_received($db,$id);
-        $draft['tenders']=csc_cash_tenders($draft['tenders'],$methods,$received);
+        $draft['tenders']=csc_cash_tenders($draft['tenders'],$methods,$received+csc_credit_cash($db,$id));
         csc_store_draft($db,$id,$draft,$actor);
         csc_audit($access,$branch,$company,ACTION_UPDATE,['operation'=>$op,'shift_id'=>$id,'receipt_id'=>(int)$receiptId,
             'transaction_date'=>$receiptDate,'old_amount'=>$before,'new_amount'=>$after,'old_receipt'=>$receipt,'old_metadata'=>$metadata,'new_denominations'=>$counts??null,'cash_received'=>$received]);
@@ -951,7 +958,7 @@ try{
         $draft['tenders'][$methodId]=number_format(erp_calc_sum_amounts(array_column($rows,'amount')),2,'.','');
         $validated=csc_tender_details($db,[$methodId=>$rows],$methods,$branch,$draft['tenders']);
         $draft['tender_details'][$methodId]=$validated[$methodId];
-        $draft['tenders']=csc_cash_tenders($draft['tenders'],$methods,csc_cash_received($db,$id));
+        $draft['tenders']=csc_cash_tenders($draft['tenders'],$methods,csc_cash_total($db,$id));
         csc_store_draft($db,$id,$draft,$actor);
         csc_audit($access,$branch,$company,ACTION_UPDATE,['operation'=>'correct_tender','shift_id'=>$id,'method_id'=>$methodId,'before'=>$before,'after'=>$delete?null:$rows[$rowIndex]]);
         $db->commit();json_success($delete?'Payment entry deleted.':'Payment entry updated.');
@@ -1098,7 +1105,7 @@ try{
         $draftEnd=$draftDate.' '.$input['closing_time'];
         // Draft readings can be saved before scheduled closing; final posting cannot.
         $guns=csc_guns($db,$id,$branch,$draftEnd<=duty_now()?$draftEnd:null);[$readings,$tenders,$note]=csc_inputs($input['readings']??[],$input['tenders']??[],$input['notes']??'',$guns,$methods);
-        $tenders=csc_cash_tenders($tenders,$methods,csc_cash_received($db,$id));
+        $tenders=csc_cash_tenders($tenders,$methods,csc_cash_total($db,$id));
         $draft=csc_saved($db,$id);$draft['readings']=$readings;$draft['tenders']=$tenders;$draft['notes']=$note;
         if(!empty($input['closing_date'])){$draft['closing_date']=$draftDate;$draft['closing_time']=$input['closing_time']??'';if($draft['closing_date']<$shift['business_date'])csc_bad('Closing date cannot be before duty date.');/* canonical period already validated above; future end is allowed for drafts only */;}
         $draft['tender_details']=csc_tender_details($db,$input['tender_details']??$draft['tender_details']??[],$methods,$branch,$tenders);
@@ -1179,7 +1186,7 @@ try{
                 'created_by'=>$actor,'created_at'=>duty_now()];
         }
         if($prepared){
-            $draft['tenders']=csc_cash_tenders($draft['tenders'],$methods,csc_cash_received($db,$id));
+            $draft['tenders']=csc_cash_tenders($draft['tenders'],$methods,csc_cash_total($db,$id));
             csc_store_draft($db,$id,$draft,$actor);
             csc_audit($access,$branch,$company,ACTION_UPDATE,['operation'=>'shift_adjustments','shift_id'=>$id,'count'=>count($prepared),
                 'types'=>array_column($prepared,'kind'),'transaction_dates'=>array_column($prepared,'transaction_date'),'entered_at'=>duty_now(),'denominations'=>array_column($prepared,'denominations')]);
@@ -1229,7 +1236,7 @@ try{
         csc_correct_guard($db,$branch,$shift,$closingDate);
         $expected=erp_calc_cashier_expected((float)$fuel['total'],$money);
         if($expected<-0.01)csc_bad('Accountable amount is negative. Check transaction links and readings.',409);
-        $tenders=csc_cash_tenders($tenders,$methods,$money['cash_handovers']);
+        $tenders=csc_cash_tenders($tenders,$methods,$money['cash_handovers']+$money['credit_cash']);
         if(!$tenders)csc_bad('Enter the actual amounts received per payment method.');
         $declared=erp_calc_cashier_declared($tenders);
         $difference=erp_calc_cashier_difference($declared,$expected);

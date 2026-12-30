@@ -863,7 +863,7 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
  function syncCashReceived(){
    if(!state.data||Number(state.data.shift.status)!==1)return;
    const inputs=(state.data.methods||[]).filter(m=>String(m.code).toUpperCase()==='CASH').map(m=>tenderInput(m.id)).filter(Boolean);
-   const received=Math.round(Number(state.data.finances.cash_handovers||0)*100);
+   const received=Math.round((Number(state.data.finances.cash_handovers||0)+Number(state.data.finances.credit_cash||0))*100);
    inputs.forEach((input,index)=>{input.value=(index===0?received/100:0).toFixed(2);});
  }
  function recalc(){if(!state.data)return;syncCashReceived();const a=account();
