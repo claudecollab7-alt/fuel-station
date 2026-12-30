@@ -424,11 +424,6 @@ $pageTitle='Daily Summary Report';
 <div class="card dsr-section mb-3" id="dsrDipSection"><h2 class="dsr-section-title ui-visual-heading"><?= dsr_header_pill('Dip Summary Status', 'ledger') ?> <a href="dip-reading.php" class="btn btn-outline-primary btn-sm ms-auto ui-visual-button"><img src="<?= web_h(dsr_ui_icon('ledger')) ?>" class="dsr-button-image" alt="" aria-hidden="true" loading="lazy" decoding="async"> Dip Reading</a></h2>
   <div class="row g-3 p-2" id="dsrDipCards"></div>
 </div>
-<div class="row g-3 mb-3" id="dsrPaymentsReceived">
-  <div class="col-12"><div class="card dsr-section h-100"><h2 class="dsr-section-title ui-visual-heading"><?= dsr_header_pill('Payments Received (by method)', 'payment') ?></h2>
-    <div class="table-responsive"><table class="table table-striped table-sm dsr-data-table mb-0"><thead><tr><th>SL No</th><th>Payment Method</th><th class="text-end">Cashier Duties</th><th class="text-end">Credit Collections</th><th class="text-end">Total Received</th><th class="text-end">Pending Cheques (not counted)</th></tr></thead><tbody id="dsrPaymentRows"></tbody><tfoot><tr><th colspan="4">Total Payments Received</th><th id="dsrPaymentsTotal" class="text-end">—</th><th id="dsrPaymentsPending" class="text-end">—</th></tr></tfoot></table></div>
-    <p class="small text-muted px-3 pb-2 mb-0">Finalized duties and recorded credit collections of this day. Cashier cheques are as declared, not bank-cleared.</p></div></div>
-</div>
 <div class="row g-3 mb-3" id="dsrBusinessSummary">
   <div class="col-xl-6"><div class="card dsr-section h-100"><h2 class="dsr-section-title ui-visual-heading"><?= dsr_header_pill('TOTAL BUSINESS SUMMARY', 'document') ?></h2>
     <div class="table-responsive"><table class="table table-striped table-sm dsr-data-table mb-0"><tbody id="dsrBusinessRows"></tbody></table></div></div></div>
@@ -1043,12 +1038,6 @@ $pageTitle='Daily Summary Report';
    }
    return unavailable('Details are unavailable.');
  }
- function renderPayments(d){
-   const rows=(d.day_id&&d.payments_received)||[];
-   reportRows('dsrPaymentRows',rows.map((x,i)=>[text(i+1),text(x.name),rupees(x.duty),rupees(x.credit),rupees(x.total),x.pending>0?rupees(x.pending):text('—')]),6);
-   td('dsrPaymentsTotal',money(d.day_id?d.summary.payments_received:null));
-   td('dsrPaymentsPending',money(d.day_id?d.summary.payments_pending:null));
- }
  function renderBusiness(d){
    const s=d.summary||{};
    td('dsrBusinessRows',[
@@ -1092,7 +1081,7 @@ $pageTitle='Daily Summary Report';
      byId('dsrDayStatus').textContent=statusText(d.day_status);
      if(!state.filtersReady){setFilters(d.filters);state.filtersReady=true;}
      renderGunRows(d);renderProduct(d);renderCollections(d);renderCredit(d);renderShortages(d);
-     renderIncome(d);renderExpense(d);renderPurchases(d);renderDip(d);renderBusiness(d);renderPayments(d);
+     renderIncome(d);renderExpense(d);renderPurchases(d);renderDip(d);renderBusiness(d);
      // Operational warnings remain in the API for validation/auditing but are not displayed on DSR.
      byId('dsrNextDate').disabled=state.date>=dateToday();
      const stateLabel=(d.day_status===0)?'Not Opened':(d.day_status===3?'Closed':'Available');
@@ -1154,7 +1143,6 @@ $pageTitle='Daily Summary Report';
      ['Other Incomes','income',valid?s.other_income:null],
      ['Purchases','purchase',valid?s.purchases:null],
      ['Bank Deposits','bank',valid?(d.bank_deposits??null):null],
-     ['Payments Received','bank',valid?s.payments_received:null],
      ['Closing Balance','closing',valid?(d.cash_closing??null):null]
    ];
  }
