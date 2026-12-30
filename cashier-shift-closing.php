@@ -479,12 +479,6 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
      <div class="sc-ledger"><h5 class="sc-method-total">IMPS Collections: ₹0.00</h5><div class="table-responsive"><table class="table table-sm sc-table"><thead class="sc-method-history-head"></thead><tbody class="sc-method-history"></tbody></table></div></div></div>
     <div class="modal-footer"><button type="button" class="btn btn-danger" data-bs-dismiss="modal">Close</button><button class="btn sc-green sc-method-save" type="submit">Save</button></div>
   </form></div></div>
-<div class="modal fade sc-pop sc-section-modal" id="scBankChooserModal" tabindex="-1" aria-hidden="true">
- <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-  <div class="modal-header"><div class="sc-modal-person"><img class="sc-mini-avatar sc-cashier-photo" src="assets/img/shift/cashier.webp" alt=""><strong class="sc-cashier-name"></strong></div><h5 class="modal-title"><img src="assets/img/shift/receipt.webp" alt=""> Bank / Cheque</h5><span class="sc-duty-date small fw-semibold"></span><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div>
-  <div class="modal-body"><div class="sc-bank-options" id="scBankMethodOptions"></div></div>
- </div></div>
-</div>
 <div class="modal fade sc-pop sc-section-modal" id="scCreditSalesModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
  <div class="modal-header"><div class="sc-modal-person"><img class="sc-mini-avatar sc-cashier-photo" src="assets/img/shift/cashier.webp" alt=""><strong class="sc-cashier-name"></strong></div><h5 class="modal-title"><img src="assets/img/shift/credit.webp" alt=""> Credit Sales</h5><span class="sc-duty-date small fw-semibold"></span><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div>
  <div class="modal-body">
@@ -778,23 +772,6 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
      if(Number(v('cash')||0)>0&&!(Number(v('qty')||0)>0)&&!(Number(v('amount')||0)>0)){rows.push({issue_no:v('issue'),beneficiary_id:v('customer'),fuel_type_id:'',assignment_id:'',quantity:'',vehicle_no:v('vehicle'),cash_given:v('cash'),driver_name:v('driver')});continue;}
      if(!v('product'))throw Error('Row '+n+': select product, or enter only Cash Given.');if(!r||!r.id||r.rate_warning||!(Number(r.rate)>0))throw Error('Row '+n+': '+(r?.rate_warning||'Fuel rate is unavailable.'));if(!/^\d+(?:\.\d{1,3})?$/.test(v('qty'))||Number(v('qty'))<=0||Number(v('qty'))>=100000)throw Error('Row '+n+': enter valid quantity (up to 3 decimals).');if(v('cash')&&!/^\d+(?:\.\d{1,2})?$/.test(v('cash')))throw Error('Row '+n+': invalid Cash Given.');const amount=(Math.round(Number(v('qty'))*Number(r.rate)*100+1e-7)/100).toFixed(2);if(Number(amount)<=0)throw Error('Row '+n+': amount must be positive.');if(v('amount')!==''&&Math.abs(Number(v('amount'))-Number(amount))>0.5)throw Error('Row '+n+': quantity and amount differ. Re-enter quantity to refresh the calculated amount.');rows.push({issue_no:v('issue'),beneficiary_id:v('customer'),fuel_type_id:v('product'),assignment_id:String(r.id),quantity:v('qty'),expected_amount:amount,vehicle_no:v('vehicle'),cash_given:v('cash')||'0',driver_name:v('driver')});}if(!rows.length)throw Error('Enter at least one credit slip.');}catch(e){csMessage(e.message);return;}
    if(state.data.working_date!==AppRuntime.workingDate()){csMessage('Working Date changed. Reopen the duty.');return;}setBusy(true);let posted=false;try{const r=await App.api('api/credit-slips.php',{method:'POST',body:{operation:'bulk_post',shift_ref:ref,date:state.data.working_date,rows}});posted=true;$('scCsRows').replaceChildren();await load(true);if(state.data){await csLoadOptions();csResize(Number($('scCsCount').value));renderCreditHistory();csMessage(r.message||'Credit sales saved.','success');}else csMessage('Credit sales were saved. Reload the duty to view them.','warning');}catch(e){csMessage(posted?'Credit sales were saved; reload the duty before adding more.':(e.message||'Could not save credit slips. Check saved history before retrying.'));}finally{setBusy(false);}}
- function openBankChooser(){
-   if(!state.data)return;
-   const bankCodes=new Set(['BANK','CHEQUE','NEFT','RTGS','IMPS']);
-   const methods=(state.data.methods||[]).filter(m=>bankCodes.has(String(m.code).toUpperCase()));
-   if(methods.length===0)return;
-   if(methods.length===1){openMethod(String(methods[0].code).toUpperCase());return;}
-   const host=$('scBankMethodOptions');host.replaceChildren();
-   methods.forEach(m=>{const btn=mk('button','btn btn-outline-primary',m.name);btn.type='button';
-     const code=String(m.code).toUpperCase();
-     btn.addEventListener('click',()=>{
-       $('scBankChooserModal').addEventListener('hidden.bs.modal',function next(){
-         $('scBankChooserModal').removeEventListener('hidden.bs.modal',next);openMethod(code);
-       },{once:true});modal('scBankChooserModal').hide();
-     });host.append(btn);
-   });
-   refreshModalContext();modal('scBankChooserModal').show();
- }
  function tenderSummary(){
    if(!state.data)return;
    const summary=$('scTenderSummary');summary.replaceChildren();
@@ -803,7 +780,11 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
      {label:'Cash',codes:['CASH'],image:'cash',open:()=>openCash()},
      {label:'Card / EDC',codes:['CARD'],image:'wallet',open:()=>openMethod('CARD')},
      {label:'UPI / Wallets',codes:['UPI'],image:'wallet',open:()=>openMethod('UPI')},
-     {label:'Bank / Cheque',codes:['BANK','CHEQUE','NEFT','RTGS','IMPS'],image:'receipt',open:openBankChooser}
+     {label:'Bank Transfer',codes:['BANK'],image:'receipt',open:()=>openMethod('BANK')},
+    {label:'Cheque',codes:['CHEQUE'],image:'receipt',open:()=>openMethod('CHEQUE')},
+    {label:'NEFT',codes:['NEFT'],image:'receipt',open:()=>openMethod('NEFT')},
+    {label:'RTGS',codes:['RTGS'],image:'receipt',open:()=>openMethod('RTGS')},
+    {label:'IMPS',codes:['IMPS'],image:'receipt',open:()=>openMethod('IMPS')}
    ];
    const row=(label,image,amount,open)=>{
      const button=mk('button','sc-tender-summary-row sc-tender-action'),img=mk('img');
