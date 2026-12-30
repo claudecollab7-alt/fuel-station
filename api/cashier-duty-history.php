@@ -60,7 +60,7 @@ try {
 
         $query = $db->prepare('SELECT es.id, es.employee_id, es.work_shift_id, es.started_at, es.ended_at, es.status,
                  e.name AS cashier, e.mobile, ws.shift_name,
-                 cc.status AS closing_status, cc.expected_amount, cc.declared_amount, cc.difference_amount, cc.closed_at, cc.closing_json
+                 cc.status AS closing_status, cc.expected_amount, cc.declared_amount, cc.difference_amount, cc.closed_at
             FROM employee_shifts es
             JOIN operational_days od ON od.id=es.operational_day_id AND od.branch_id=?
             JOIN employees e ON e.id=es.employee_id AND e.branch_id=?
@@ -73,11 +73,6 @@ try {
         foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $r) {
             $finished = (int)$r['status'] === 2;
             $hasFinal = $finished && (int)($r['closing_status'] ?? 0) === 2;
-            // Saved figures only: finalized duties keep exactly what they saved; others show no totals.
-            $snap = $hasFinal ? json_decode((string)($r['closing_json'] ?? ''), true) : null;
-            $sumFuel = is_array($snap['summary']['fuel'] ?? null) ? $snap['summary']['fuel'] : [];
-            $sumMoney = is_array($snap['summary']['financial'] ?? null) ? $snap['summary']['financial'] : [];
-            $pick = static fn(array $a, string $k): ?float => $hasFinal && isset($a[$k]) && is_numeric($a[$k]) ? (float)$a[$k] : null;
             $records[] = [
                 'ref' => encryptReference('employee-shift', (int)$r['id']),
                 'work_shift_id' => (int)$r['work_shift_id'],
@@ -91,10 +86,6 @@ try {
                 'expected' => $hasFinal ? (float)$r['expected_amount'] : null,
                 'declared' => $hasFinal ? (float)$r['declared_amount'] : null,
                 'difference' => $hasFinal ? (float)$r['difference_amount'] : null,
-                'fuel_sales' => $pick($sumFuel, 'total'),
-                'lube_sales' => $pick($sumMoney, 'lube_sales'),
-                'credit_issued' => $pick($sumMoney, 'credit_issued'),
-                'credit_collections' => $pick($sumMoney, 'credit_collections'),
             ];
         }
         json_success('Duty history loaded.', [
@@ -186,7 +177,7 @@ try {
             }
             foreach (($money['lube_lines'] ?? []) as $entry) {
                 if (!is_array($entry)) continue;
-                $lubeLines[] = ['name'=>(string)($entry['product_name'] ?? ''), 'qty'=>(float)($entry['sold_qty'] ?? 0), 'rate'=>(float)($entry['selling_rate'] ?? 0), 'amount'=>(float)($entry['line_total'] ?? 0), 'mode'=>(string)($entry['payment_mode'] ?? '')];
+                $lubeLines[] = ['name'=>(string)($entry['product_name'] ?? ''), 'qty'=>(float)($entry['sold_qty'] ?? 0), 'rate'=>(float)($entry['selling_rate'] ?? 0), 'amount'=>(float)($entry['line_total'] ?? 0)];
             }
             $breakdown = [
                 ['name'=>'Fuel Sales', 'amount'=>(float)($fuel['total'] ?? 0), 'effect'=>1],
@@ -227,46 +218,6 @@ try {
             }
             usort($cashDenominations, static fn(array $a, array $b): int => $b['value'] <=> $a['value']);
         }
-        // Credit payments received during this duty, with the live cheque status. 'counted' says whether the saved
-        // closing figures included the receipt (a cheque cleared after closing never changes a closed duty).
-        $countedIds = [];
-        foreach (($money['sources'] ?? []) as $src) {
-            if (is_array($src) && ($src['source_kind'] ?? '') === 'collection') $countedIds[(int)$src['source_id']] = true;
-        }
-        $collQ = $db->prepare("SELECT c.id,c.receipt_no,c.status,c.received_at,c.amount AS receipt_amount,ig.name AS customer,
-                pa.amount AS part_amount,pa.clearing_status,pa.cheque_no,pa.cheque_date,pm.method_code,pm.method_name,
-                w.wallet_name,sm.machine_name
-            FROM collections c
-            LEFT JOIN indent_groups ig ON ig.id=c.indent_group_id
-            LEFT JOIN payment_allocations pa ON pa.collection_id=c.id
-            LEFT JOIN payment_methods pm ON pm.id=pa.payment_method_id
-            LEFT JOIN wallet_accounts w ON w.id=pa.wallet_id
-            LEFT JOIN swiping_machines sm ON sm.id=pa.card_machine_id
-            WHERE c.branch_id=? AND c.employee_shift_id=? ORDER BY c.id,pa.id");
-        $collQ->execute([$branchId, $shiftId]);
-        $creditCollections = [];
-        foreach ($collQ->fetchAll(PDO::FETCH_ASSOC) as $c) {
-            $code = (string)($c['method_code'] ?? '');
-            $clear = (int)($c['clearing_status'] ?? 0);
-            $cstatus = (int)$c['status'];
-            if ($code === 'CHEQUE') {
-                $state = $clear === 1 || $cstatus === 3 ? 'Pending' : ($clear === 2 ? 'Cleared' : ($clear === 3 ? 'Bounced' : ($clear === 4 ? 'Reversed' : 'Pending')));
-            } else {
-                $state = $clear === 4 || $cstatus === 2 ? 'Reversed' : 'Received';
-            }
-            $detail = [];
-            if ($c['wallet_name'] !== null) $detail[] = (string)$c['wallet_name'];
-            if ($c['machine_name'] !== null) $detail[] = (string)$c['machine_name'];
-            if ($c['cheque_no'] !== null && $c['cheque_no'] !== '') $detail[] = 'Cheque ' . $c['cheque_no'] . ($c['cheque_date'] ? ' dated ' . $c['cheque_date'] : '');
-            $creditCollections[] = [
-                'receipt' => (string)$c['receipt_no'], 'customer' => (string)($c['customer'] ?? ''),
-                'mode' => $code !== '' ? ($code === 'UPI' ? 'Wallet' : (string)$c['method_name']) : 'Cash',
-                'detail' => implode(', ', $detail),
-                'amount' => (float)($c['part_amount'] ?? $c['receipt_amount']),
-                'status' => $state,
-                'counted' => $final ? isset($countedIds[(int)$c['id']]) : null,
-            ];
-        }
         json_success('Duty details loaded.', [
             'company_name' => (string)$branch['company_name'],
             'branch_name' => (string)$branch['branch_name'],
@@ -287,7 +238,6 @@ try {
             'notes' => $final ? (string)($row['notes'] ?? '') : '',
             'fuel_sales_qty' => $number($fuel['litres'] ?? null),
             'fuel_sales_amount' => $number($fuel['total'] ?? null),
-            'credit_cash' => $final ? $number($money['credit_cash'] ?? null) : null, 'credit_collection_lines' => $creditCollections,
             'guns' => $guns, 'tenders' => $tenders, 'breakdown'=>$breakdown, 'cash_handovers'=>$cashReceived, 'credit_lines'=>$creditLines, 'lube_lines'=>$lubeLines,
         ]);
     }
