@@ -68,6 +68,8 @@ const ACTION_MANAGE_APP_SETTINGS = 51;
 const ACTION_MANAGE_ROLES = 52;
 const ACTION_MANAGE_PERMISSIONS = 53;
 const ACTION_MANAGE_MENUS = 54;
+const ACTION_LOCK_DSR = 57;
+const ACTION_UNLOCK_DSR = 58;
 
 function action_group_names(): array
 {

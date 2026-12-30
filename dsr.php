@@ -434,8 +434,10 @@ $pageTitle='Daily Summary Report';
   <button type="button" class="btn btn-success ui-visual-button" id="dsrCsv"><img src="<?= web_h(dsr_ui_icon('document')) ?>" class="dsr-button-image" alt="" aria-hidden="true" loading="lazy" decoding="async"> Download CSV</button>
   <button type="button" class="btn btn-primary ui-visual-button" id="dsrPrint"><img src="<?= web_h(dsr_ui_icon('ledger')) ?>" class="dsr-button-image" alt="" aria-hidden="true" loading="lazy" decoding="async"> Print / PDF</button>
   <a href="dip-reading.php" class="btn btn-outline-primary ui-visual-button"><img src="<?= web_h(dsr_ui_icon('ledger')) ?>" class="dsr-button-image" alt="" aria-hidden="true" loading="lazy" decoding="async"> Stock Book</a>
-  <button type="button" class="btn btn-outline-secondary ui-visual-button" disabled title="Lock DSR will be added with the approved DSR closing workflow"><img src="<?= web_h(dsr_ui_icon('ledger')) ?>" class="dsr-button-image" alt="" aria-hidden="true" loading="lazy" decoding="async"> Lock DSR (Next Phase)</button>
+  <button type="button" class="btn btn-danger ui-visual-button" id="dsrLockBtn" hidden title="Lock this day: nothing for this date can be added, edited, deleted or reversed anywhere"><img src="<?= web_h(dsr_ui_icon('ledger')) ?>" class="dsr-button-image" alt="" aria-hidden="true" loading="lazy" decoding="async"> Lock DSR</button>
+  <button type="button" class="btn btn-warning ui-visual-button" id="dsrUnlockBtn" hidden title="Unlock this day so everything for this date can be edited again"><img src="<?= web_h(dsr_ui_icon('ledger')) ?>" class="dsr-button-image" alt="" aria-hidden="true" loading="lazy" decoding="async"> Unlock DSR</button>
 </div>
+<div id="dsrLockNote" class="alert alert-secondary py-2 small text-center" hidden></div>
 
 <!-- DSR calendar: two reference actions. Deletion is restricted to an empty open day. -->
 <div class="modal fade" id="dsrCalendarModal" tabindex="-1" aria-labelledby="dsrCalendarHeading" aria-hidden="true">
@@ -1072,9 +1074,30 @@ $pageTitle='Daily Summary Report';
      byId('dsrNextDate').disabled=state.date>=dateToday();
      const stateLabel=(d.day_status===0)?'Not Opened':(d.day_status===3?'Closed':'Available');
      byId('dsrDayStatus').textContent=statusText(d.day_status)+' · '+stateLabel;
+     lockRefresh(d);
      icon();
    }catch(err){state.data=null;showError(err.message||'Unable to display DSR.');byId('dsrDayStatus').textContent='DSR load failed';}
    finally{state.busy=false;}
+ }
+ function lockRefresh(d){
+   const lock=byId('dsrLockBtn'),unlock=byId('dsrUnlockBtn'),note=byId('dsrLockNote');
+   lock.hidden=!d.can_lock;unlock.hidden=!d.can_unlock;
+   const parts=[];
+   if(d.locked){parts.push('<strong>DSR LOCKED.</strong> Nothing for this date can be added, edited, deleted or reversed. '+(d.frozen?'These figures are the frozen copy taken when the day was locked':'')+(d.lock_info?(' (locked by '+html(d.lock_info.locked_by_name)+' on '+html(d.lock_info.locked_at)+').'):'.'));}
+   const h=(d.lock_history||[]);
+   if(h.length)parts.push('History: '+h.slice(0,5).map(x=>(Number(x.action)===1?'Locked':'Unlocked')+' by '+html(x.user_name)+' on '+html(x.created_at)+(x.reason?(' — '+html(x.reason)):'')).join('; ')+'.');
+   note.hidden=!parts.length;note.innerHTML=parts.join('<br>');
+ }
+ async function lockDay(){
+   const date=state.date;if(!confirm('Lock DSR for '+dateLabel(date)+'? After this nothing for this date can be added, edited, deleted or reversed anywhere until it is unlocked.'))return;
+   try{const r=await App.api(API,{method:'POST',body:{operation:'lock_day',date}});window.showToast?.(r.message||'DSR locked.',{type:'success'});await load();calendarLoad();}
+   catch(e){window.showToast?.(e.message||'Unable to lock DSR.',{type:'danger'});}
+ }
+ async function unlockDay(){
+   const date=state.date;const reason=prompt('Reason for unlocking DSR '+dateLabel(date)+' (required):');if(reason===null)return;
+   if(reason.trim().length<5){window.showToast?.('Enter a reason of at least 5 characters.',{type:'danger'});return;}
+   try{const r=await App.api(API,{method:'POST',body:{operation:'unlock_day',date,reason:reason.trim()}});window.showToast?.(r.message||'DSR unlocked.',{type:'success'});await load();calendarLoad();}
+   catch(e){window.showToast?.(e.message||'Unable to unlock DSR.',{type:'danger'});}
  }
  function nextDay(value,days){const date=new Date(value+'T12:00:00');date.setDate(date.getDate()+days);return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');}
  function setDay(date){if(date>dateToday())return;state.date=date;state.month=date.slice(0,7);load();}
@@ -1280,7 +1303,7 @@ $pageTitle='Daily Summary Report';
    byId('dsrMonthNext').addEventListener('click',()=>{const next=monthOffset(state.month,1);if(next<=dateToday().slice(0,7)){state.month=next;calendarLoad();}});
    byId('dsrCalendarShow').addEventListener('click',calendarShowDay);
    byId('dsrCalendarDelete').addEventListener('click',calendarDeleteDay);
-   byId('dsrCsv').addEventListener('click',csv);byId('dsrPrint').addEventListener('click',()=>window.print());
+   byId('dsrLockBtn').addEventListener('click',lockDay);byId('dsrUnlockBtn').addEventListener('click',unlockDay);byId('dsrCsv').addEventListener('click',csv);byId('dsrPrint').addEventListener('click',()=>window.print());
    byId('dsrDateTitle').textContent=dateLabel(state.date);load();icon();
  });
 })();

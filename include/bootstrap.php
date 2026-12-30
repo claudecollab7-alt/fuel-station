@@ -70,6 +70,7 @@ require_once APP_ROOT . '/include/theme.php';
 require_once APP_ROOT . '/include/encryption.php';
 require_once APP_ROOT . '/include/auth.php';
 require_once APP_ROOT . '/include/permission.php';
+require_once APP_ROOT . '/include/day-lock.php';
 require_once APP_ROOT . '/include/mail.php';
 
 header('Content-Type: application/json; charset=utf-8');
