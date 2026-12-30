@@ -112,10 +112,11 @@ function csc_require_present(PDO $db,int $employee,int $branch,string $date): vo
     $q->execute([$employee,$branch,$date]);
     if(!$q->fetchColumn())csc_bad('Mark the selected employee Present in Attendance Management for '.$date.' before assigning the duty.',409);
 }
-function csc_duty_date(mixed $value): string {
+function csc_duty_date(mixed $value,?string $allowUpTo=null): string {
     if(!is_string($value)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$value))csc_bad('Choose a valid duty date.');
     $v=DateTimeImmutable::createFromFormat('!Y-m-d',$value);
     $today=(new DateTimeImmutable('now',new DateTimeZone((string)env_value('APP_TIMEZONE','Asia/Kolkata'))))->format('Y-m-d');
+    if($allowUpTo!==null&&$allowUpTo>$today)$today=$allowUpTo;
     if(!$v||$v->format('Y-m-d')!==$value||$value>$today||$value<'2000-01-01')csc_bad('Duty date must be today or a valid past date.');
     return $value;
 }
@@ -809,7 +810,7 @@ try{
     if($op==='preview_closing'){
         $shift=csc_shift($db,$id,$branch);csc_active($shift);
         $input=csc_header_closing_input($shift,$workingDate,$input);
-        $date=csc_duty_date($input['closing_date']??substr((string)($shift['shift_end_at']??$shift['started_at']),0,10));
+        $date=csc_duty_date($input['closing_date']??substr((string)($shift['shift_end_at']??$shift['started_at']),0,10),substr((string)($shift['shift_end_at']??$shift['business_date']),0,10));
         csc_require_working_date($shift,$date);
         $end=csc_closing_stamp($date,$input,$shift);
         csc_check_end_activity($db,$branch,$shift,$end);
@@ -1210,7 +1211,8 @@ try{
     }
     if($op==='finalize'){
         $input=csc_header_closing_input($shift,$workingDate,$input);
-        $closingDate=csc_duty_date($input['closing_date']??substr((string)($shift['shift_end_at']??$shift['started_at']),0,10));
+        // Early end on the Working Date is allowed (emergency handover); the closing date may be the shift's own configured end date (e.g. past midnight), but never beyond it.
+        $closingDate=csc_duty_date($input['closing_date']??substr((string)($shift['shift_end_at']??$shift['started_at']),0,10),substr((string)($shift['shift_end_at']??$shift['business_date']),0,10));
         csc_require_working_date($shift,$closingDate);
         $endStamp=csc_closing_stamp($closingDate,$input,$shift);
         $lockDays=$db->prepare('SELECT business_date FROM operational_days WHERE branch_id=? AND business_date BETWEEN ? AND ? AND status<>1 LIMIT 1 FOR UPDATE');
