@@ -213,6 +213,32 @@ function cp_save(PDO $db,int $branch,int $company,array $user,array $raw,int $me
     $db->commit();
     json_success(count($saved).' payment(s) collected successfully.',['saved'=>$saved,'count'=>count($saved)]);
 }
+function cp_reverse(PDO $db,int $branch,int $company,array $user,array $raw,int $menuId): never {
+    $id=cp_id($raw['receipt_id']??null,'receipt');
+    $reason=trim((string)($raw['reason']??''));
+    if(mb_strlen($reason)<5||mb_strlen($reason)>255||preg_match('/[\x00-\x1f\x7f]/',$reason))cp_fail('Enter a reason of 5 to 255 characters.');
+    $db->beginTransaction();
+    $q=$db->prepare('SELECT c.*,od.status AS day_status,od.business_date FROM collections c JOIN operational_days od ON od.id=c.operational_day_id AND od.branch_id=c.branch_id WHERE c.id=? AND c.branch_id=? AND c.indent_group_id IS NOT NULL FOR UPDATE');
+    $q->execute([$id,$branch]);$row=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$row)cp_fail('Payment receipt not found in this branch.',404);
+    if((int)$row['status']!==1)cp_fail('This payment is already reversed.',409);
+    if((int)$row['day_status']!==1)cp_fail('Business day '.$row['business_date'].' is closed. Reopen it before reversing this payment.',409);
+    $q=$db->prepare('SELECT 1 FROM day_closings WHERE operational_day_id=? AND status=1 LIMIT 1');$q->execute([$row['operational_day_id']]);
+    if($q->fetchColumn())cp_fail('Business day '.$row['business_date'].' is locked. Reopen it before reversing this payment.',409);
+    if($row['indent_issue_id']!==null||$row['temporary_credit_id']!==null)cp_fail('This receipt belongs to a credit slip or temporary credit. Correct the original entry instead.',409);
+    $q=$db->prepare('SELECT 1 FROM collection_allocations WHERE collection_id=? LIMIT 1');$q->execute([$id]);
+    if($q->fetchColumn())cp_fail('This receipt is allocated to an invoice. Undo the allocation first.',409);
+    if($row['employee_shift_id']!==null){
+        $q=$db->prepare('SELECT status FROM employee_shifts WHERE id=? FOR UPDATE');$q->execute([$row['employee_shift_id']]);
+        if((int)$q->fetchColumn()!==1)cp_fail('This payment belongs to a finalized cashier duty. Reopen the duty first.',409);
+    }
+    $db->prepare('UPDATE collections SET status=2 WHERE id=? AND status=1')->execute([$id]);
+    $db->prepare('UPDATE payment_allocations SET clearing_status=4 WHERE collection_id=?')->execute([$id]);
+    audit_log((int)$user['id'],ACTION_REVERSE,['company_id'=>$company,'branch_id'=>$branch,'menu_id'=>$menuId,'record_id'=>$id,
+      'old_data'=>['status'=>1,'amount'=>$row['amount'],'receipt_no'=>$row['receipt_no']],'new_data'=>['operation'=>'reverse','reason'=>$reason]]);
+    $db->commit();
+    json_success('Payment reversed. The customer balance is restored.',['id'=>$id]);
+}
 function cp_catch(Throwable $e): never {
     if($e instanceof PDOException&&(string)$e->getCode()==='23000')json_error('A receipt number already exists. Verify the payment history before retrying.',409);
     if($e instanceof RuntimeException&&$e->getCode()>=400&&$e->getCode()<500)json_error($e->getMessage(),(int)$e->getCode());
@@ -225,7 +251,7 @@ if(!in_array($method,['GET','POST'],true))json_error('Method not allowed.',405);
 $payload=$method==='POST'?request_data():[];
 $operation=(string)($payload['operation']??'');
 $access=require_permission('credit-payments.php',$method==='GET'?ACTION_VIEW:
-    ($operation==='bulk_collect'?ACTION_RECEIVE_PAYMENT:0));
+    (in_array($operation,['bulk_collect','reverse'],true)?ACTION_RECEIVE_PAYMENT:0));
 $db=db();
 try {
     [$branch,$company]=cp_branch($db,$access['user']);
@@ -237,6 +263,7 @@ try {
         cp_fail('Invalid view.');
     }
     if($operation==='bulk_collect')cp_save($db,$branch,$company,$access['user'],$payload,(int)$access['menu']['id']);
+    if($operation==='reverse')cp_reverse($db,$branch,$company,$access['user'],$payload,(int)$access['menu']['id']);
     cp_fail('Unsupported operation.');
 } catch(Throwable $e){
     if($db->inTransaction())$db->rollBack();

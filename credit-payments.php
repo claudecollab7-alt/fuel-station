@@ -282,7 +282,7 @@ $ledgerUrl = 'credit-ledger.php' . (isset($_GET['ref']) ? '?ref=' . rawurlencode
  async function viewReceipt(id){clearError();try{const r=await App.api(API+'?'+new URLSearchParams({view:'receipt',id}));const x=r.data||{};
    E('cpReceiptNumber').textContent=x.receipt_no||'—';E('cpReceiptCustomer').textContent=x.customer_name||'—';
    E('cpReceiptDate').textContent=String(x.received_at||'—');E('cpReceiptEmployee').textContent=x.cashier||'—';
-   E('cpReceiptAmount').textContent=money(x.amount);let counts=null;try{counts=JSON.parse(x.denominations_json||'null');}catch(e){}E('cpReceiptAmount').textContent+=counts?' · '+cpCountText(counts):'';E('cpReceiptStatus').textContent=Number(x.status)===1?'Posted':'Reversed';
+   E('cpReceiptAmount').textContent=money(x.amount);let counts=null;try{counts=JSON.parse(x.denominations_json||'null');}catch(e){}E('cpReceiptAmount').textContent+=counts?' · '+cpCountText(counts):'';E('cpReceiptStatus').textContent=Number(x.status)===1?'Posted':'Reversed';state.receiptId=Number(x.id);const canRev=Number(x.status)===1&&allowed(29);E('cpReverseBtn').hidden=!canRev;E('cpReverseReason').hidden=!canRev;E('cpReverseReason').value='';
    const body=E('cpReceiptModes');body.replaceChildren();for(const entry of x.allocations||[]){const tr=document.createElement('tr');
      for(const item of [entry.method_name||'—',entry.reference_no||'—',money(entry.amount)]){
        const td=document.createElement('td');td.textContent=item;tr.append(td);}
@@ -310,6 +310,7 @@ $ledgerUrl = 'credit-ledger.php' . (isset($_GET['ref']) ? '?ref=' . rawurlencode
  E('cpEntryForm').addEventListener('submit',collectRows);
  E('cpConfirmSave').addEventListener('click',save);
  E('cpFilterForm').addEventListener('submit',e=>{e.preventDefault();loadHistory();});
+ E('cpReverseBtn').addEventListener('click',async()=>{const reason=E('cpReverseReason').value.trim();if(reason.length<5){fail('Enter a reason of at least 5 characters.');return;}E('cpReverseBtn').disabled=true;try{const r=await App.api(API,{method:'POST',body:{operation:'reverse',receipt_id:state.receiptId,reason}});modal('cpReceiptModal').hide();await loadHistory();}catch(err){fail(err);}finally{E('cpReverseBtn').disabled=false;}});
  E('cpHistoryTable').addEventListener('click',e=>{const button=e.target.closest('[data-cp-view]');if(button)viewReceipt(button.dataset.cpView);});
  for(const id of ['cpFixedDate','cpFixedCustomer','cpEmployee','cpTime'])E(id).addEventListener('change',changeToken);
  initTable();boot();icons();
