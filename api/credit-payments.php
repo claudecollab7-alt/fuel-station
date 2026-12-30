@@ -82,11 +82,13 @@ function cp_list(PDO $db, int $branch, array $get): array {
     $params=[$branch,$branch,$from.' 00:00:00',$upper];
     if ($group!==null){$where.=' AND c.indent_group_id=?';$params[]=$group;}
     $tot=$db->prepare("SELECT COUNT(*) AS record_count, COALESCE(SUM(CASE WHEN c.status=1 THEN c.amount ELSE 0 END),0) AS posted_total,
-         COALESCE(SUM(CASE WHEN c.status=2 THEN c.amount ELSE 0 END),0) AS reversed_total
+         COALESCE(SUM(CASE WHEN c.status=2 THEN c.amount ELSE 0 END),0) AS reversed_total,
+         COALESCE(SUM(CASE WHEN c.status=3 THEN c.amount ELSE 0 END),0) AS pending_total
          FROM collections c JOIN indent_groups ig ON ig.id=c.indent_group_id WHERE $where");
     $tot->execute($params);$totals=$tot->fetch(PDO::FETCH_ASSOC);
     $sql="SELECT c.id,c.indent_group_id,ig.name AS customer_name,c.receipt_no,c.received_at,c.amount,c.status,
            e.name AS cashier,
+           EXISTS(SELECT 1 FROM payment_allocations b WHERE b.collection_id=c.id AND b.clearing_status=3) AS bounced,
            COALESCE(pay.modes,'—') AS modes,COALESCE(pay.reference_no,'') AS reference_no
           FROM collections c
           INNER JOIN indent_groups ig ON ig.id=c.indent_group_id
@@ -103,7 +105,7 @@ function cp_list(PDO $db, int $branch, array $get): array {
           WHERE $where ORDER BY c.received_at DESC,c.id DESC LIMIT 500";
     $q=$db->prepare($sql);$q->execute($params);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
     return ['rows'=>$rows, 'totals'=>['count'=>(int)$totals['record_count'],
-      'posted'=>(string)$totals['posted_total'],'reversed'=>(string)$totals['reversed_total']],
+      'posted'=>(string)$totals['posted_total'],'reversed'=>(string)$totals['reversed_total'],'pending'=>(string)$totals['pending_total']],
       'truncated'=>(int)$totals['record_count'] > 500, 'from'=>$from, 'to'=>$to];
 }
 function cp_detail(PDO $db,int $branch,mixed $id): array {
@@ -193,17 +195,19 @@ function cp_save(PDO $db,int $branch,int $company,array $user,array $raw,int $me
             $c=$db->prepare('SELECT 1 FROM bank_accounts WHERE id=? AND branch_id=? AND status=1');$c->execute([$entry['cheque_bank'],$branch]);if(!$c->fetchColumn())cp_fail('Invalid bank on row '.$n.'.');}
     }
     $check=$db->prepare('SELECT id FROM collections WHERE branch_id=? AND receipt_no=? LIMIT 1');
-    $insert=$db->prepare('INSERT INTO collections (branch_id,operational_day_id,indent_group_id,received_by,receipt_no,amount,received_at,status,denominations_json) VALUES (?,?,?,?,?,?,?,1,?)');
-    $allocation=$db->prepare('INSERT INTO payment_allocations (collection_id,payment_method_id,amount,reference_no,reference_date,wallet_id,card_machine_id,cheque_no,cheque_date,cheque_bank_account_id,clearing_status) VALUES (?,?,?,?,?,?,?,?,?,?,2)');
+    $insert=$db->prepare('INSERT INTO collections (branch_id,operational_day_id,indent_group_id,received_by,receipt_no,amount,received_at,status,denominations_json) VALUES (?,?,?,?,?,?,?,?,?)');
+    $allocation=$db->prepare('INSERT INTO payment_allocations (collection_id,payment_method_id,amount,reference_no,reference_date,wallet_id,card_machine_id,cheque_no,cheque_date,cheque_bank_account_id,clearing_status) VALUES (?,?,?,?,?,?,?,?,?,?,?)');
     $saved=[];
     foreach($prepared as $i=>$entry){
         // Same browser submission always creates identical receipt numbers; retried saves cannot double-post.
         $receipt='CP-'.str_replace('-','',$entry['date']).'-'.strtoupper(substr(hash('sha256',$token.':'.$i),0,16));
         $check->execute([$branch,$receipt]);
         if($check->fetchColumn())cp_fail('This payment batch was already posted. Reload the payment history before submitting again.',409);
-        $insert->execute([$branch,$dayIds[$entry['date']],$entry['group_id'],$employee,$receipt,$entry['amount'],$entry['at'],$entry['denominations']===null?null:json_encode($entry['denominations'],JSON_THROW_ON_ERROR)]);
+        $isCheque=$methodData[$entry['method_id']]['method_code']==='CHEQUE';
+        // A cheque is Pending (receipt status 3) and does not reduce the customer's balance until it is marked Cleared.
+        $insert->execute([$branch,$dayIds[$entry['date']],$entry['group_id'],$employee,$receipt,$entry['amount'],$entry['at'],$isCheque?3:1,$entry['denominations']===null?null:json_encode($entry['denominations'],JSON_THROW_ON_ERROR)]);
         $id=(int)$db->lastInsertId();
-        $allocation->execute([$id,$entry['method_id'],$entry['amount'],$entry['reference']?:null,$entry['date'],$entry['wallet'],$entry['card'],$entry['cheque_no']?:null,$entry['cheque_date'],$entry['cheque_bank']]);
+        $allocation->execute([$id,$entry['method_id'],$entry['amount'],$entry['reference']?:null,$entry['date'],$entry['wallet'],$entry['card'],$entry['cheque_no']?:null,$entry['cheque_date'],$entry['cheque_bank'],$isCheque?1:2]);
         $saved[]=['id'=>$id,'receipt_no'=>$receipt];
     }
     audit_log((int)$user['id'],ACTION_RECEIVE_PAYMENT,[
@@ -221,7 +225,7 @@ function cp_reverse(PDO $db,int $branch,int $company,array $user,array $raw,int 
     $q=$db->prepare('SELECT c.*,od.status AS day_status,od.business_date FROM collections c JOIN operational_days od ON od.id=c.operational_day_id AND od.branch_id=c.branch_id WHERE c.id=? AND c.branch_id=? AND c.indent_group_id IS NOT NULL FOR UPDATE');
     $q->execute([$id,$branch]);$row=$q->fetch(PDO::FETCH_ASSOC);
     if(!$row)cp_fail('Payment receipt not found in this branch.',404);
-    if((int)$row['status']!==1)cp_fail('This payment is already reversed.',409);
+    if(!in_array((int)$row['status'],[1,3],true))cp_fail('This payment is already reversed or bounced.',409);
     if((int)$row['day_status']!==1)cp_fail('Business day '.$row['business_date'].' is closed. Reopen it before reversing this payment.',409);
     $q=$db->prepare('SELECT 1 FROM day_closings WHERE operational_day_id=? AND status=1 LIMIT 1');$q->execute([$row['operational_day_id']]);
     if($q->fetchColumn())cp_fail('Business day '.$row['business_date'].' is locked. Reopen it before reversing this payment.',409);
@@ -232,12 +236,37 @@ function cp_reverse(PDO $db,int $branch,int $company,array $user,array $raw,int 
         $q=$db->prepare('SELECT status FROM employee_shifts WHERE id=? FOR UPDATE');$q->execute([$row['employee_shift_id']]);
         if((int)$q->fetchColumn()!==1)cp_fail('This payment belongs to a finalized cashier duty. Reopen the duty first.',409);
     }
-    $db->prepare('UPDATE collections SET status=2 WHERE id=? AND status=1')->execute([$id]);
+    $db->prepare('UPDATE collections SET status=2 WHERE id=? AND status IN (1,3)')->execute([$id]);
     $db->prepare('UPDATE payment_allocations SET clearing_status=4 WHERE collection_id=?')->execute([$id]);
     audit_log((int)$user['id'],ACTION_REVERSE,['company_id'=>$company,'branch_id'=>$branch,'menu_id'=>$menuId,'record_id'=>$id,
       'old_data'=>['status'=>1,'amount'=>$row['amount'],'receipt_no'=>$row['receipt_no']],'new_data'=>['operation'=>'reverse','reason'=>$reason]]);
     $db->commit();
     json_success('Payment reversed. The customer balance is restored.',['id'=>$id]);
+}
+function cp_cheque_status(PDO $db,int $branch,int $company,array $user,array $raw,int $menuId): never {
+    $id=cp_id($raw['receipt_id']??null,'receipt');$to=(string)($raw['to']??'');
+    if(!in_array($to,['cleared','bounced'],true))cp_fail('Choose Cleared or Bounced.');
+    $reason=trim((string)($raw['reason']??''));
+    if($to==='bounced'&&(mb_strlen($reason)<5||mb_strlen($reason)>255||preg_match('/[\x00-\x1f\x7f]/',$reason)))cp_fail('Enter a reason of 5 to 255 characters for a bounced cheque.');
+    $db->beginTransaction();
+    $q=$db->prepare('SELECT c.* FROM collections c WHERE c.id=? AND c.branch_id=? AND c.indent_group_id IS NOT NULL FOR UPDATE');
+    $q->execute([$id,$branch]);$row=$q->fetch(PDO::FETCH_ASSOC);
+    if(!$row)cp_fail('Payment receipt not found in this branch.',404);
+    if((int)$row['status']!==3)cp_fail('Only a Pending cheque can be marked Cleared or Bounced.',409);
+    $q=$db->prepare("SELECT pa.id FROM payment_allocations pa JOIN payment_methods pm ON pm.id=pa.payment_method_id WHERE pa.collection_id=? AND pm.method_code='CHEQUE' AND pa.clearing_status=1 FOR UPDATE");
+    $q->execute([$id]);$alloc=$q->fetchAll(PDO::FETCH_COLUMN);
+    if(count($alloc)!==1)cp_fail('This receipt is not a single Pending cheque.',409);
+    if($to==='cleared'){
+        $db->prepare('UPDATE collections SET status=1 WHERE id=? AND status=3')->execute([$id]);
+        $db->prepare('UPDATE payment_allocations SET clearing_status=2,cheque_cleared_at=?,cheque_cleared_by=? WHERE id=?')->execute([cp_now(),(int)$user['id'],$alloc[0]]);
+    } else {
+        $db->prepare('UPDATE collections SET status=2 WHERE id=? AND status=3')->execute([$id]);
+        $db->prepare('UPDATE payment_allocations SET clearing_status=3,cheque_cleared_at=?,cheque_cleared_by=? WHERE id=?')->execute([cp_now(),(int)$user['id'],$alloc[0]]);
+    }
+    audit_log((int)$user['id'],ACTION_UPDATE,['company_id'=>$company,'branch_id'=>$branch,'menu_id'=>$menuId,'record_id'=>$id,
+      'old_data'=>['status'=>3,'clearing_status'=>1,'amount'=>$row['amount'],'receipt_no'=>$row['receipt_no']],'new_data'=>['operation'=>'cheque_'.$to,'reason'=>$reason]]);
+    $db->commit();
+    json_success($to==='cleared'?'Cheque marked Cleared. The customer balance is reduced.':'Cheque marked Bounced. The customer balance is unchanged.',['id'=>$id]);
 }
 function cp_catch(Throwable $e): never {
     if($e instanceof PDOException&&(string)$e->getCode()==='23000')json_error('A receipt number already exists. Verify the payment history before retrying.',409);
@@ -251,7 +280,7 @@ if(!in_array($method,['GET','POST'],true))json_error('Method not allowed.',405);
 $payload=$method==='POST'?request_data():[];
 $operation=(string)($payload['operation']??'');
 $access=require_permission('credit-payments.php',$method==='GET'?ACTION_VIEW:
-    (in_array($operation,['bulk_collect','reverse'],true)?ACTION_RECEIVE_PAYMENT:0));
+    (in_array($operation,['bulk_collect','reverse','cheque_status'],true)?ACTION_RECEIVE_PAYMENT:0));
 $db=db();
 try {
     [$branch,$company]=cp_branch($db,$access['user']);
@@ -263,6 +292,7 @@ try {
         cp_fail('Invalid view.');
     }
     if($operation==='bulk_collect')cp_save($db,$branch,$company,$access['user'],$payload,(int)$access['menu']['id']);
+    if($operation==='cheque_status')cp_cheque_status($db,$branch,$company,$access['user'],$payload,(int)$access['menu']['id']);
     if($operation==='reverse')cp_reverse($db,$branch,$company,$access['user'],$payload,(int)$access['menu']['id']);
     cp_fail('Unsupported operation.');
 } catch(Throwable $e){

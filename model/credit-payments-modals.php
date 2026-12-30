@@ -30,6 +30,6 @@ declare(strict_types=1);
    <div class="table-scroll"><table class="table app-table table-bordered mb-0"><thead><tr><th>Payment Mode</th><th>Reference No</th><th>Amount</th></tr></thead>
     <tbody id="cpReceiptModes"></tbody></table></div>
   </div>
-  <div class="modal-footer flex-wrap gap-2"><input id="cpReverseReason" class="form-control" style="max-width:320px" maxlength="255" placeholder="Reason for reversing (min 5 characters)" hidden><button class="btn btn-outline-danger" type="button" id="cpReverseBtn" hidden>Reverse Payment</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Close</button></div>
+  <div class="modal-footer flex-wrap gap-2"><input id="cpReverseReason" class="form-control" style="max-width:320px" maxlength="255" placeholder="Reason for reversing (min 5 characters)" hidden><button class="btn btn-success" type="button" id="cpClearBtn" hidden>Mark Cleared</button><button class="btn btn-warning" type="button" id="cpBounceBtn" hidden>Mark Bounced</button><button class="btn btn-outline-danger" type="button" id="cpReverseBtn" hidden>Reverse Payment</button><button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Close</button></div>
  </div></div>
 </div>

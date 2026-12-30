@@ -1119,7 +1119,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
     const receipt=await App.api('api/credit-payments.php',{method:'POST',body:raw});state.creditToken=uuid();
     const ids=(receipt.data.saved||[]).map(x=>x.id);if(!ids.length)throw Error('Payment saved but receipt ID was not returned. Check Payment History before retrying.');
     try{for(const id of ids)await api('link_source',{kind:'collection',source_id:id});}catch(e){notice('Credit payment saved (ID '+ids.join(',')+'), but not linked. Use Link Existing Transaction: '+e.message);modal('scCreditModal').hide();return;}
-    modal('scCreditModal').hide();notice('Credit payment saved and linked.','success');await load(true);
+    modal('scCreditModal').hide();notice(c==='CHEQUE'?'Cheque saved as Pending and linked. It reduces the customer balance and counts in this closing only after it is marked Cleared on the Credit Payments page.':'Credit payment saved and linked.','success');await load(true);
    }catch(e){notice(e.message||'Could not collect credit payment.');}finally{setBusy(false);}}
  async function submitLink(evt){evt.preventDefault();setBusy(true);try{const r=await api('link_source',{kind:$('scLinkKind').value,source_id:Number($('scLinkId').value)});modal('scLinkModal').hide();notice(r.message,'success');await load(true);}catch(e){notice(e.message);}finally{setBusy(false);}}
  function csv(filename,rows){const encode=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const data=rows.map(row=>row.map(encode).join(',')).join('\r\n');const blob=new Blob(['\ufeff'+data],{type:'text/csv;charset=utf-8;'});let url=URL.createObjectURL(blob),a=mk('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}

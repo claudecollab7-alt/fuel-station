@@ -1214,7 +1214,7 @@ try{
         if(!$sourceId||!in_array($kind,['collection','lube_sale'],true))csc_bad('Invalid source transaction.');
         if($kind==='collection'){
             $linkEnd=(string)($shift['shift_end_at']??'');if($linkEnd==='')csc_bad('Confirm the duty Working Date and shift before linking a collection.',409);
-            $q=$db->prepare('SELECT c.id,c.employee_shift_id FROM collections c JOIN operational_days od ON od.id=c.operational_day_id AND od.branch_id=c.branch_id WHERE c.id=? AND c.branch_id=? AND c.received_by=? AND c.status=1 AND od.business_date BETWEEN ? AND ? FOR UPDATE');
+            $q=$db->prepare('SELECT c.id,c.employee_shift_id FROM collections c JOIN operational_days od ON od.id=c.operational_day_id AND od.branch_id=c.branch_id WHERE c.id=? AND c.branch_id=? AND c.received_by=? AND c.status IN (1,3) AND od.business_date BETWEEN ? AND ? FOR UPDATE');
             $q->execute([$sourceId,$branch,(int)$shift['employee_id'],$shift['business_date'],substr($linkEnd,0,10)]);
             $table='collections';
         }else{
