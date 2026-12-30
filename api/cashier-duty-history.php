@@ -107,7 +107,7 @@ try {
         $ref = (string)($_GET['shift_ref'] ?? '');
         try { $shiftId = decryptReference($ref, 'employee-shift'); } catch (RuntimeException $ex) { json_error('Invalid duty reference.', 422); }
         if ($shiftId <= 0) json_error('Invalid duty reference.', 422);
-        $query = $db->prepare('SELECT es.id,es.started_at,es.ended_at,es.status,od.business_date,
+        $query = $db->prepare('SELECT es.id,es.employee_id,es.started_at,es.ended_at,es.status,od.business_date,
                     e.name AS cashier,e.mobile,ws.shift_name,
                     cc.status AS closing_status,cc.closing_json,cc.expected_amount,cc.declared_amount,
                     cc.difference_amount,cc.notes,cc.closed_at
@@ -267,7 +267,20 @@ try {
                 'counted' => $final ? isset($countedIds[(int)$c['id']]) : null,
             ];
         }
+        // Another open duty of the same cashier blocks reopening this one; describe it so the page can explain and link to it.
+        $openDuty = null;
+        if ($final) {
+            $oq = $db->prepare('SELECT es.id,es.started_at,od.business_date,ws.shift_name FROM employee_shifts es
+                JOIN operational_days od ON od.id=es.operational_day_id AND od.branch_id=?
+                JOIN work_shifts ws ON ws.id=es.work_shift_id AND ws.branch_id=?
+                WHERE es.employee_id=? AND es.id<>? AND es.status=1 AND es.ended_at IS NULL ORDER BY es.started_at LIMIT 1');
+            $oq->execute([$branchId, $branchId, (int)$row['employee_id'], $shiftId]);
+            if ($o = $oq->fetch(PDO::FETCH_ASSOC)) {
+                $openDuty = ['id' => (int)$o['id'], 'ref' => encryptReference('employee-shift', (int)$o['id']), 'date' => (string)$o['business_date'], 'shift' => (string)$o['shift_name'], 'started_at' => (string)$o['started_at']];
+            }
+        }
         json_success('Duty details loaded.', [
+            'open_duty' => $openDuty, 'id' => (int)$row['id'],
             'company_name' => (string)$branch['company_name'],
             'branch_name' => (string)$branch['branch_name'],
             'cash_counted' => $cashCounted,

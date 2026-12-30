@@ -759,8 +759,9 @@ function csc_reopen_completed(PDO $db,array $access,int $branch,int $company,int
     $q=$db->prepare('SELECT od.business_date FROM operational_days od LEFT JOIN day_closings dc ON dc.operational_day_id=od.id AND dc.status=1 WHERE od.branch_id=? AND od.business_date>=? AND (od.status<>1 OR dc.id IS NOT NULL) ORDER BY od.business_date LIMIT 1 FOR UPDATE');
     $q->execute([$branch,$shift['business_date']]);$locked=$q->fetchColumn();if($locked)csc_bad('Duty #'.$id.' cannot be reopened: business day '.$locked.' is locked. Review downstream DSR and reopen it using the authorized workflow first.',409);
     // Only open duties block a reopen; later closed duties stay valid (meter continuity is rechecked at closing).
-    $q=$db->prepare('SELECT id,started_at FROM employee_shifts es WHERE employee_id=? AND id<>? AND status=1 AND ended_at IS NULL ORDER BY started_at LIMIT 1 FOR UPDATE');
+    $q=$db->prepare('SELECT es.id,es.started_at,od.business_date,ws.shift_name FROM employee_shifts es JOIN operational_days od ON od.id=es.operational_day_id JOIN work_shifts ws ON ws.id=es.work_shift_id WHERE es.employee_id=? AND es.id<>? AND es.status=1 AND es.ended_at IS NULL ORDER BY es.started_at LIMIT 1 FOR UPDATE');
     $q->execute([(int)$shift['employee_id'],$id]);$other=$q->fetch(PDO::FETCH_ASSOC);
+    if($other)$GLOBALS['csc_err_extra']=['open_duty'=>['id'=>(int)$other['id'],'ref'=>encryptReference('employee-shift',(int)$other['id']),'date'=>(string)$other['business_date'],'shift'=>(string)$other['shift_name'],'started_at'=>(string)$other['started_at']]];
     if($other)csc_bad($shift['cashier'].' still has open duty #'.$other['id'].'. Close it before reopening duty #'.$id.'.',409);
     $q=$db->prepare('SELECT ga.*,g.gun_code FROM gun_assignments ga JOIN fuel_guns g ON g.id=ga.gun_id AND g.branch_id=? WHERE ga.employee_shift_id=? FOR UPDATE');$q->execute([$branch,$id]);$guns=$q->fetchAll(PDO::FETCH_ASSOC);
     if(!$guns)csc_bad('Duty #'.$id.' has no gun assignments. Manual reconciliation required.',409);
@@ -1287,7 +1288,7 @@ try{
     csc_bad('Unknown operation.');
 
 }catch(Throwable $e){if(isset($db)&&$db instanceof PDO&&$db->inTransaction())$db->rollBack();
-    if($e instanceof RuntimeException && $e->getCode()>=400 && $e->getCode()<600)json_error($e->getMessage(),(int)$e->getCode());
+    if($e instanceof RuntimeException && $e->getCode()>=400 && $e->getCode()<600)json_error($e->getMessage(),(int)$e->getCode(),$GLOBALS['csc_err_extra']??[]);
     if($e instanceof RuntimeException && strpos($e->getMessage(),'Invalid encrypted reference')===0)json_error('Invalid or missing reference.',422);
     $ticket=bin2hex(random_bytes(6));error_log('[Shift closing '.$ticket.'] '.$e->getMessage().' in '.$e->getFile().':'.$e->getLine());json_error('Shift closing server error (api/cashier-shift-closing.php). Reference: '.$ticket.'. Contact support with this reference.',500);
 }
