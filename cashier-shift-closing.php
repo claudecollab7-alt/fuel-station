@@ -661,10 +661,28 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
    const body=form.querySelector('.sc-method-body');if(body.children.length>=30)return;
    const tr=mk('tr');paymentRow(tr,code,entry,body.children.length,provider);body.append(tr);
  }
+ const BANK_TYPES=[['CHEQUE','Cheque'],['NEFT','NEFT'],['RTGS','RTGS'],['IMPS','IMPS'],['BANK','Bank Transfer']];
+ function openBankCheque(){
+   if(!state.data)return;
+   const first=BANK_TYPES.find(t=>methodFor(t[0]));if(!first){notice('Payment method is not configured.');return;}
+   openMethod(first[0]);
+ }
+ function bankTypeSwitch(code,form){
+   const old=form.querySelector('.sc-type-switch');if(old)old.remove();
+   if(!BANK_TYPES.some(t=>t[0]===code))return;
+   const avail=BANK_TYPES.filter(t=>methodFor(t[0]));if(avail.length<2)return;
+   const wrap=mk('div','sc-type-switch mb-2 d-flex align-items-center gap-2'),sel=mk('select','form-select form-select-sm');
+   sel.style.maxWidth='220px';sel.setAttribute('aria-label','Payment Type');
+   avail.forEach(t=>{const o=mk('option','',t[1]);o.value=t[0];if(t[0]===code)o.selected=true;sel.append(o);});
+   sel.addEventListener('change',()=>{const next=sel.value,m=form.closest('.modal');
+     m.addEventListener('hidden.bs.modal',()=>openMethod(next),{once:true});modal(m.id).hide();});
+   wrap.append(mk('label','fw-semibold small mb-0','Payment Type'),sel);
+   form.querySelector('.modal-body').prepend(wrap);
+ }
  function openMethod(code){
    if(!state.data)return;const method=methodFor(code);if(!method){notice('Payment method is not configured.');return;}
    const form=document.querySelector('.sc-method-form[data-payment-code="'+code+'"]');if(!form)return;
-   state.selectedMethod=method;
+   state.selectedMethod=method;bankTypeSwitch(code,form);
    const cols=methodColumns(code);tableHead(form.querySelector('.sc-method-thead'),cols);tableHead(form.querySelector('.sc-method-history-head'),[...cols.filter(c=>c!==''),'Actions']);
    const body=form.querySelector('.sc-method-body');body.replaceChildren();
    const saved=Array.isArray(state.tenderDetails[String(method.id)])?state.tenderDetails[String(method.id)]:[];
@@ -780,12 +798,8 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
      {label:'Cash',codes:['CASH'],image:'cash',open:()=>openCash()},
      {label:'Card / EDC',codes:['CARD'],image:'wallet',open:()=>openMethod('CARD')},
      {label:'UPI / Wallets',codes:['UPI'],image:'wallet',open:()=>openMethod('UPI')},
-     {label:'Bank Transfer',codes:['BANK'],image:'receipt',open:()=>openMethod('BANK')},
-    {label:'Cheque',codes:['CHEQUE'],image:'receipt',open:()=>openMethod('CHEQUE')},
-    {label:'NEFT',codes:['NEFT'],image:'receipt',open:()=>openMethod('NEFT')},
-    {label:'RTGS',codes:['RTGS'],image:'receipt',open:()=>openMethod('RTGS')},
-    {label:'IMPS',codes:['IMPS'],image:'receipt',open:()=>openMethod('IMPS')}
-   ];
+     {label:'Cheque / RTGS',codes:BANK_TYPES.map(t=>t[0]),image:'receipt',open:openBankCheque}
+  ];
    const row=(label,image,amount,open)=>{
      const button=mk('button','sc-tender-summary-row sc-tender-action'),img=mk('img');
      button.type='button';button.disabled=state.busy;img.src=pic(image);img.alt='';
