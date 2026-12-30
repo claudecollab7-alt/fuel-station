@@ -48,12 +48,20 @@ function cp_options(PDO $db, int $branch, int $company, array $access): array {
     $q->execute([$branch]); $customers = $q->fetchAll(PDO::FETCH_ASSOC);
     $q = $db->prepare('SELECT id,name,user_id FROM employees WHERE branch_id=? AND status=1 ORDER BY name,id');
     $q->execute([$branch]); $employees = $q->fetchAll(PDO::FETCH_ASSOC);
-    $q = $db->prepare("SELECT id,method_name,method_code,requires_reference FROM payment_methods WHERE status=1 AND (company_id=? OR company_id IS NULL) AND method_code IN ('CASH','UPI','BANK','CARD','NEFT','RTGS','IMPS') ORDER BY method_name,id");
+    $q = $db->prepare("SELECT id,method_name,method_code,requires_reference FROM payment_methods WHERE status=1 AND (company_id=? OR company_id IS NULL) AND method_code IN ('CASH','CARD','CHEQUE','UPI') ORDER BY FIELD(method_code,'CASH','CARD','CHEQUE','UPI'),id");
     $q->execute([$company]); $methods = $q->fetchAll(PDO::FETCH_ASSOC);
+    // Credit collections use four modes; UPI is presented as Wallet (PayTm, PhonePe ...).
+    foreach($methods as &$m){if($m['method_code']==='UPI')$m['method_name']='Wallet';}unset($m);
+    $q = $db->prepare('SELECT id,wallet_name AS name FROM wallet_accounts WHERE branch_id=? AND status=1 ORDER BY wallet_name,id');
+    $q->execute([$branch]); $wallets = $q->fetchAll(PDO::FETCH_ASSOC);
+    $q = $db->prepare('SELECT id,machine_name AS name FROM swiping_machines WHERE branch_id=? AND status=1 ORDER BY machine_name,id');
+    $q->execute([$branch]); $cards = $q->fetchAll(PDO::FETCH_ASSOC);
+    $q = $db->prepare('SELECT id,bank_name,account_number FROM bank_accounts WHERE branch_id=? AND status=1 ORDER BY bank_name,id');
+    $q->execute([$branch]); $banks = array_map(static fn(array $b):array=>['id'=>$b['id'],'name'=>$b['bank_name'].' ····'.substr((string)$b['account_number'],-4)],$q->fetchAll(PDO::FETCH_ASSOC));
     $today = cp_today();
     $q = $db->prepare('SELECT status FROM operational_days WHERE branch_id=? AND business_date=? LIMIT 1');
     $q->execute([$branch,$today]);
-    return ['customers'=>$customers, 'employees'=>$employees, 'payment_methods'=>$methods,
+    return ['customers'=>$customers, 'employees'=>$employees, 'payment_methods'=>$methods,'wallets'=>$wallets,'cards'=>$cards,'banks'=>$banks,
       'today'=>$today, 'day_open'=>((int)$q->fetchColumn() === 1),
       'logged_in_user_id'=>(int)($access['user']['id'] ?? 0),
       'allowed_actions'=>array_values(array_map('intval',$access['actions']))];
@@ -85,9 +93,10 @@ function cp_list(PDO $db, int $branch, array $get): array {
           LEFT JOIN employees e ON e.id=c.received_by
           LEFT JOIN (
              SELECT pa.collection_id,
-                GROUP_CONCAT(DISTINCT pm.method_name ORDER BY pm.method_name SEPARATOR ' + ') AS modes,
+                GROUP_CONCAT(DISTINCT CONCAT(IF(pm.method_code='UPI','Wallet',pm.method_name),COALESCE(CONCAT(' - ',COALESCE(w.wallet_name,sm.machine_name)),'')) ORDER BY pm.method_name SEPARATOR ' + ') AS modes,
                 GROUP_CONCAT(DISTINCT NULLIF(pa.reference_no,'') ORDER BY pa.reference_no SEPARATOR ', ') AS reference_no
              FROM payment_allocations pa INNER JOIN payment_methods pm ON pm.id=pa.payment_method_id
+             LEFT JOIN wallet_accounts w ON w.id=pa.wallet_id LEFT JOIN swiping_machines sm ON sm.id=pa.card_machine_id
              WHERE pa.collection_id IS NOT NULL
              GROUP BY pa.collection_id
           ) pay ON pay.collection_id=c.id
@@ -104,8 +113,9 @@ function cp_detail(PDO $db,int $branch,mixed $id): array {
        LEFT JOIN employees e ON e.id=c.received_by WHERE c.id=? AND c.branch_id=? LIMIT 1');
     $q->execute([$branch,$id,$branch]);$row=$q->fetch(PDO::FETCH_ASSOC);
     if (!$row)cp_fail('Payment receipt not found in this branch.',404);
-    $q=$db->prepare('SELECT pa.amount,pa.reference_no,pa.clearing_status,pm.method_name
-       FROM payment_allocations pa INNER JOIN payment_methods pm ON pm.id=pa.payment_method_id WHERE pa.collection_id=? ORDER BY pa.id');
+    $q=$db->prepare("SELECT pa.amount,pa.reference_no,pa.clearing_status,CONCAT(IF(pm.method_code='UPI','Wallet',pm.method_name),COALESCE(CONCAT(' - ',COALESCE(w.wallet_name,sm.machine_name)),''),IF(pa.cheque_no IS NULL,'',CONCAT(' - Cheque ',pa.cheque_no,' / ',DATE_FORMAT(pa.cheque_date,'%d-%m-%Y'),COALESCE(CONCAT(' / ',ba.bank_name),'')))) AS method_name
+       FROM payment_allocations pa INNER JOIN payment_methods pm ON pm.id=pa.payment_method_id
+       LEFT JOIN wallet_accounts w ON w.id=pa.wallet_id LEFT JOIN swiping_machines sm ON sm.id=pa.card_machine_id LEFT JOIN bank_accounts ba ON ba.id=pa.cheque_bank_account_id WHERE pa.collection_id=? ORDER BY pa.id");
     $q->execute([$id]);$row['allocations']=$q->fetchAll(PDO::FETCH_ASSOC);
     return $row;
 }
@@ -136,9 +146,15 @@ function cp_save(PDO $db,int $branch,int $company,array $user,array $raw,int $me
         $amount=cp_amount($r['amount']??'');
         $reference=trim((string)($r['reference_no']??''));
         if(mb_strlen($reference)>100||preg_match('/[\x00-\x1f\x7f]/',$reference))cp_fail('Invalid reference on row '.$rowNo.'.');
+        $wallet=($r['wallet_id']??'')===''?null:cp_id($r['wallet_id'],'wallet on row '.$rowNo);
+        $card=($r['card_machine_id']??'')===''?null:cp_id($r['card_machine_id'],'card on row '.$rowNo);
+        $chequeNo=trim((string)($r['cheque_no']??''));
+        $chequeDate=trim((string)($r['cheque_date']??''))===''?null:cp_date($r['cheque_date'],'cheque date on row '.$rowNo);
+        $chequeBank=($r['cheque_bank_id']??'')===''?null:cp_id($r['cheque_bank_id'],'bank on row '.$rowNo);
+        if(mb_strlen($chequeNo)>40||preg_match('/[\x00-\x1f\x7f]/',$chequeNo))cp_fail('Invalid cheque number on row '.$rowNo.'.');
         $customers[$group]=true;$methods[$method]=true;$dates[$date]=true;
         $counts=erp_calc_cash_denominations($r['denominations']??null,$amount);
-        $prepared[]=['denominations'=>$counts,'group_id'=>$group,'date'=>$date,'at'=>$receivedAt,'method_id'=>$method,'amount'=>$amount,'reference'=>$reference];
+        $prepared[]=['denominations'=>$counts,'group_id'=>$group,'date'=>$date,'at'=>$receivedAt,'method_id'=>$method,'amount'=>$amount,'reference'=>$reference,'wallet'=>$wallet,'card'=>$card,'cheque_no'=>$chequeNo,'cheque_date'=>$chequeDate,'cheque_bank'=>$chequeBank,'row'=>$rowNo];
     }
     $db->beginTransaction();
     // Lock each relevant business day in deterministic order to prevent mid-save day closing.
@@ -154,7 +170,7 @@ function cp_save(PDO $db,int $branch,int $company,array $user,array $raw,int $me
     foreach($ids as $id){$q->execute([$id,$branch]);$group=$q->fetch(PDO::FETCH_ASSOC);
         if(!$group||(int)$group['status']!==1)cp_fail('An inactive or invalid customer was selected.',409);
     }
-    $q=$db->prepare("SELECT id,method_code,requires_reference FROM payment_methods WHERE id=? AND status=1 AND (company_id=? OR company_id IS NULL) AND method_code IN ('CASH','UPI','BANK','CARD','NEFT','RTGS','IMPS')");
+    $q=$db->prepare("SELECT id,method_code,requires_reference FROM payment_methods WHERE id=? AND status=1 AND (company_id=? OR company_id IS NULL) AND method_code IN ('CASH','CARD','CHEQUE','UPI')");
     $methodData=[];
     foreach(array_keys($methods) as $id){$q->execute([$id,$company]);$m=$q->fetch(PDO::FETCH_ASSOC);
         if(!$m)cp_fail('An inactive or unsupported payment mode was selected.',409);
@@ -162,12 +178,23 @@ function cp_save(PDO $db,int $branch,int $company,array $user,array $raw,int $me
     }
     foreach($prepared as $i=>$entry){
         if($entry['denominations']!==null&&$methodData[$entry['method_id']]['method_code']!=='CASH')cp_fail('Denominations are only for cash payments.');
-        if((int)$methodData[$entry['method_id']]['requires_reference']===1&&$entry['reference']==='')
-            cp_fail('Enter a reference number for payment row '.($i+1).'.');
+        $code=$methodData[$entry['method_id']]['method_code'];$n=$entry['row'];
+        // Only the fields of the chosen mode are kept; the rest must be empty.
+        if($code!=='UPI'&&$entry['wallet']!==null)cp_fail('Wallet applies only to Wallet payments (row '.$n.').');
+        if($code!=='CARD'&&$entry['card']!==null)cp_fail('Card applies only to Card payments (row '.$n.').');
+        if($code!=='CHEQUE'&&($entry['cheque_no']!==''||$entry['cheque_date']!==null||$entry['cheque_bank']!==null))cp_fail('Cheque details apply only to Cheque payments (row '.$n.').');
+        if($code==='UPI'){if($entry['wallet']===null)cp_fail('Select a wallet on row '.$n.'.');
+            $c=$db->prepare('SELECT 1 FROM wallet_accounts WHERE id=? AND branch_id=? AND status=1');$c->execute([$entry['wallet'],$branch]);if(!$c->fetchColumn())cp_fail('Invalid wallet on row '.$n.'.');}
+        if($code==='CARD'){if($entry['card']===null)cp_fail('Select a card on row '.$n.'.');
+            $c=$db->prepare('SELECT 1 FROM swiping_machines WHERE id=? AND branch_id=? AND status=1');$c->execute([$entry['card'],$branch]);if(!$c->fetchColumn())cp_fail('Invalid card on row '.$n.'.');}
+        if($code==='CHEQUE'){if($entry['cheque_no']==='')cp_fail('Enter cheque number on row '.$n.'.');
+            if($entry['cheque_date']===null)cp_fail('Select cheque date on row '.$n.'.');
+            if($entry['cheque_bank']===null)cp_fail('Select bank on row '.$n.'.');
+            $c=$db->prepare('SELECT 1 FROM bank_accounts WHERE id=? AND branch_id=? AND status=1');$c->execute([$entry['cheque_bank'],$branch]);if(!$c->fetchColumn())cp_fail('Invalid bank on row '.$n.'.');}
     }
     $check=$db->prepare('SELECT id FROM collections WHERE branch_id=? AND receipt_no=? LIMIT 1');
     $insert=$db->prepare('INSERT INTO collections (branch_id,operational_day_id,indent_group_id,received_by,receipt_no,amount,received_at,status,denominations_json) VALUES (?,?,?,?,?,?,?,1,?)');
-    $allocation=$db->prepare('INSERT INTO payment_allocations (collection_id,payment_method_id,amount,reference_no,reference_date,clearing_status) VALUES (?,?,?,?,?,2)');
+    $allocation=$db->prepare('INSERT INTO payment_allocations (collection_id,payment_method_id,amount,reference_no,reference_date,wallet_id,card_machine_id,cheque_no,cheque_date,cheque_bank_account_id,clearing_status) VALUES (?,?,?,?,?,?,?,?,?,?,2)');
     $saved=[];
     foreach($prepared as $i=>$entry){
         // Same browser submission always creates identical receipt numbers; retried saves cannot double-post.
@@ -176,7 +203,7 @@ function cp_save(PDO $db,int $branch,int $company,array $user,array $raw,int $me
         if($check->fetchColumn())cp_fail('This payment batch was already posted. Reload the payment history before submitting again.',409);
         $insert->execute([$branch,$dayIds[$entry['date']],$entry['group_id'],$employee,$receipt,$entry['amount'],$entry['at'],$entry['denominations']===null?null:json_encode($entry['denominations'],JSON_THROW_ON_ERROR)]);
         $id=(int)$db->lastInsertId();
-        $allocation->execute([$id,$entry['method_id'],$entry['amount'],$entry['reference']?:null,$entry['date']]);
+        $allocation->execute([$id,$entry['method_id'],$entry['amount'],$entry['reference']?:null,$entry['date'],$entry['wallet'],$entry['card'],$entry['cheque_no']?:null,$entry['cheque_date'],$entry['cheque_bank']]);
         $saved[]=['id'=>$id,'receipt_no'=>$receipt];
     }
     audit_log((int)$user['id'],ACTION_RECEIVE_PAYMENT,[

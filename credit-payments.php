@@ -161,18 +161,27 @@ $ledgerUrl = 'credit-ledger.php' . (isset($_GET['ref']) ? '?ref=' . rawurlencode
  function cpCountText(c){return [500,200,100,50,20,10,5,2,1].filter(v=>Number(c?.[v])>0).map(v=>'₹'+v+' × '+c[v]).join(' · ');}
  function cpRowCounts(tr){let total=0;const counts={};for(const inp of tr.querySelectorAll('[data-denom]')){const raw=inp.value||'0';if(!/^(?:0|[1-9][0-9]{0,8})$/.test(raw))throw Error('Enter whole nonnegative cash counts.');const n=Number(raw);if(n){counts[inp.dataset.denom]=n;total+=n*Number(inp.dataset.denom);}}return {counts,total};}
  function cpSetupCounts(tr){const cell=tr.querySelector('.cp-amount').parentElement,details=document.createElement('details'),summary=document.createElement('summary'),grid=document.createElement('div'),label=document.createElement('small');summary.textContent='Count cash';summary.className='small';grid.className='d-flex flex-wrap gap-1';details.append(summary,grid,label);cell.append(details);for(const value of [500,200,100,50,20,10,5,2,1]){const l=document.createElement('label'),input=document.createElement('input');l.className='small';l.textContent='₹'+value;input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min=0;input.max=999999999;input.step=1;input.placeholder='0';input.style.width='74px';input.className='form-control form-control-sm';input.dataset.denom=value;l.append(input);grid.append(l);input.addEventListener('input',()=>{try{const d=cpRowCounts(tr);label.textContent=money(d.total);if(d.total)tr.querySelector('.cp-amount').value=d.total.toFixed(2);}catch(e){window.showToast&&window.showToast(e.message,{type:'danger',duration:4});}});}const sync=()=>{const cash=state.options.payment_methods.find(x=>String(x.id)===tr.querySelector('.cp-method').value)?.method_code==='CASH';details.hidden=!cash;if(!cash){grid.querySelectorAll('input').forEach(x=>x.value='');label.textContent='';details.open=false;}};tr.querySelector('.cp-method').addEventListener('change',sync);sync();}
+ function cpCode(tr){return (state.options.payment_methods.find(x=>String(x.id)===tr.querySelector('.cp-method').value)||{}).method_code||'';}
+ function cpSelect(cls,label,items,fmt){return '<select class="form-select form-select-sm mb-1 '+cls+'"><option value="">'+label+'</option>'+(items||[]).map(i=>'<option value="'+Number(i.id)+'">'+esc(fmt(i))+'</option>').join('')+'</select>';}
+ function cpSetupExtra(tr){const box=tr.querySelector('.cp-extra'),sel=tr.querySelector('.cp-method');
+   const sync=()=>{const c=cpCode(tr),o=state.options;
+     if(c==='UPI')box.innerHTML=cpSelect('cp-wallet','Select Wallet *',o.wallets,i=>i.name);
+     else if(c==='CARD')box.innerHTML=cpSelect('cp-card','Select Card *',o.cards,i=>i.name);
+     else if(c==='CHEQUE')box.innerHTML='<input class="form-control form-control-sm mb-1 cp-chqno" maxlength="40" placeholder="Cheque Number *" autocomplete="off"><input type="date" class="form-control form-control-sm mb-1 cp-chqdate" title="Cheque Date *">'+cpSelect('cp-chqbank','Select Bank *',o.banks,i=>i.name);
+     else box.innerHTML='';};
+   sel.addEventListener('change',sync);sync();}
  function row(){if(E('cpEntryRows').children.length>=50)return;
    const tr=document.createElement('tr');tr.className='cp-entry-row';
    tr.innerHTML='<td class="cp-serial"></td><td><select class="form-select form-select-sm cp-customer"><option value="">Select Customer</option></select><input type="date" class="form-control form-control-sm cp-date" hidden></td>'+
      '<td><input type="text" inputmode="decimal" data-validation="number" data-decimal-places="2" min="0" class="form-control form-control-sm cp-amount" placeholder="0.00" autocomplete="off"></td>'+
-     '<td><select class="form-select form-select-sm cp-method"><option value="">Select Mode</option></select></td>'+
+     '<td><select class="form-select form-select-sm cp-method"><option value="">Select Mode</option></select><div class="cp-extra mt-1"></div></td>'+
      '<td><input class="form-control form-control-sm cp-reference" maxlength="100" placeholder="Reference"></td>'+
      '<td><button type="button" class="btn btn-outline-danger btn-sm cp-remove" title="Remove row"><i data-lucide="trash-2"></i></button></td>';
    E('cpEntryRows').append(tr);
    fillSelect(tr.querySelector('.cp-customer'),state.options?.customers,'Select Customer','name',true);
    fillSelect(tr.querySelector('.cp-method'),state.options?.payment_methods,'Select Mode','method_name');
    const cash=(state.options?.payment_methods||[]).find(m=>m.method_code==='CASH');
-   if(cash)tr.querySelector('.cp-method').value=String(cash.id);cpSetupCounts(tr);
+   if(cash)tr.querySelector('.cp-method').value=String(cash.id);cpSetupCounts(tr);cpSetupExtra(tr);
    tr.querySelector('.cp-date').value=AppRuntime.workingDate();
    tr.querySelector('.cp-remove').addEventListener('click',()=>{tr.remove();numberRows();changeToken();sumRows();});
    tr.addEventListener('input',()=>{changeToken();sumRows();});tr.addEventListener('change',()=>{changeToken();sumRows();});
@@ -198,12 +207,15 @@ $ledgerUrl = 'credit-ledger.php' . (isset($_GET['ref']) ? '?ref=' . rawurlencode
      if(!/^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/.test(amount)||Number(amount)<=0)throw Error('Enter a valid amount on row '+index+'.');
      if(!method)throw Error('Select payment mode on row '+index+'.');
      const selected=(state.options.payment_methods||[]).find(x=>String(x.id)===method);
-     if(selected?.requires_reference==1&&!ref)throw Error('Enter Ref No on row '+index+' for '+selected.method_name+'.');
+     const code=selected?.method_code,x=c=>tr.querySelector(c)?.value.trim()||'';
+     if(code==='UPI'&&!x('.cp-wallet'))throw Error('Select wallet on row '+index+'.');
+     if(code==='CARD'&&!x('.cp-card'))throw Error('Select card on row '+index+'.');
+     if(code==='CHEQUE'){if(!x('.cp-chqno'))throw Error('Enter cheque number on row '+index+'.');if(!x('.cp-chqdate'))throw Error('Select cheque date on row '+index+'.');if(!x('.cp-chqbank'))throw Error('Select bank on row '+index+'.');}
      if(state.mode==='date'&&!group)throw Error('Select credit customer on row '+index+'.');
      if(state.mode==='customer'&&!date)throw Error('Select date on row '+index+'.');
      result.push({group_id:state.mode==='date'?group:E('cpFixedCustomer').value,
        date:state.mode==='customer'?date:E('cpFixedDate').value,
-       amount,method_id:method,reference_no:ref,denominations:(()=>{const d=cpRowCounts(tr);if(d.total&&Number(amount)!==d.total)throw Error('Denomination total must match payment amount on row '+index+'.');return d.total?d.counts:null;})()});
+       amount,method_id:method,reference_no:ref,wallet_id:x('.cp-wallet'),card_machine_id:x('.cp-card'),cheque_no:x('.cp-chqno'),cheque_date:x('.cp-chqdate'),cheque_bank_id:x('.cp-chqbank'),denominations:(()=>{const d=cpRowCounts(tr);if(d.total&&Number(amount)!==d.total)throw Error('Denomination total must match payment amount on row '+index+'.');return d.total?d.counts:null;})()});
    }
    return result;
  }
