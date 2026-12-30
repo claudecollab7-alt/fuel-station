@@ -603,6 +603,8 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
  function paymentDetailsMap(raw){return Object.assign({},structuredClone(raw||{}));}
  function methodFor(code){return (state.data?.methods||[]).find(m=>String(m.code).toUpperCase()===code);}
  const blank0=v=>v===undefined||v===null||v===''||Number(v)===0?'':String(v);
+ function creditAmt(id){return state.data&&Number(state.data.shift.status)===1?Number(state.data.finances.credit_tenders?.[String(id)]||0):0;}
+ function withCredit(id,v){const a=creditAmt(id);return a?(Number(v||0)+a).toFixed(2):v;}
  function tenderInput(id){return document.querySelector('[data-tender-id="'+String(id)+'"]');}
  function availableRows(code){
    if(code==='UPI')return state.data?.wallet_accounts||[];
@@ -695,9 +697,11 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
    else addMethodEntry(code);
    form.querySelector('.sc-method-add').hidden=!edit()||['UPI','CARD'].includes(code);
    form.querySelector('.sc-method-save').hidden=!edit();
-   renderMethodHistory(code);
+   renderMethodHistory(code);creditNote(form,method);
    updateMethodTotal(code);refreshModalContext();modal('sc'+code.charAt(0)+code.slice(1).toLowerCase()+'Modal').show();
  }
+ function creditNote(form,method){let n=form.querySelector('.sc-credit-note');if(!n){n=mk('div','alert alert-info py-2 small sc-credit-note');form.querySelector('.modal-body')?.prepend(n);}
+   const list=(state.data.finances.credit_detail||{})[String(method.id)]||[];n.hidden=!list.length;n.textContent=list.length?'Added automatically from credit collections: '+list.map(r=>r.label+' '+money(r.amount)).join(', ')+'. This is included in the row total.':'';}
  function methodRows(code){const form=document.querySelector('.sc-method-form[data-payment-code="'+code+'"]');
    const rows=[];for(const tr of form.querySelectorAll('.sc-method-body tr')){
      const obj={};tr.querySelectorAll('[data-field]').forEach(el=>obj[el.dataset.field]=el.value.trim());
@@ -729,7 +733,7 @@ html[data-appearance="dark"] .shift-close-page .sc-tile{background:var(--ui-surf
  async function saveMethod(e){e.preventDefault();const code=e.currentTarget.dataset.paymentCode;const method=methodFor(code);if(!edit()||!method)return;
    let rows;try{rows=methodRows(code);}catch(err){notice(err.message);return;}
    const prev=state.tenderDetails[String(method.id)];const input=tenderInput(method.id);const previousAmount=input.value;
-   state.tenderDetails[String(method.id)]=rows;input.value=rows.reduce((a,r)=>a+Number(r.amount),0).toFixed(2);
+   state.tenderDetails[String(method.id)]=rows;input.value=(rows.reduce((a,r)=>a+Number(r.amount),0)+creditAmt(method.id)).toFixed(2);
    recalc();if(await saveDraft()){
      modal('sc'+code.charAt(0)+code.slice(1).toLowerCase()+'Modal').hide();renderMethodHistory(code);tenderSummary();
    }else{if(prev===undefined)delete state.tenderDetails[String(method.id)];else state.tenderDetails[String(method.id)]=prev;input.value=previousAmount;recalc();}
@@ -883,7 +887,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    tenderSummary();
  }
  function payload(){syncCashReceived();let readings={},tenders={};for(const g of state.data.guns)readings[g.assignment_id]={closing:($('scClosing'+g.assignment_id)?.value||'').trim(),testing:($('scTest'+g.assignment_id)?.value||'0').trim(),testing_allocations:state.testingAllocations[g.assignment_id]||{}};
-   document.querySelectorAll('[data-tender-id]').forEach(x=>tenders[x.dataset.tenderId]=x.value||'0');
+   document.querySelectorAll('[data-tender-id]').forEach(x=>{const a=creditAmt(x.dataset.tenderId);tenders[x.dataset.tenderId]=a?Math.max(0,Number(x.value||0)-a).toFixed(2):(x.value||'0');});
    return {closing_date:$('scActualClosingDate').value,closing_time:$('scActualClosingTime').value,readings,tenders,tender_details:paymentDetailsMap(state.tenderDetails),notes:$('scNotes').value};}
  function formatDutyDate(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(s||'')))return s||'—';
    const [y,m,d]=s.split('-').map(Number),dt=new Date(y,m-1,d,12),day=dt.toLocaleDateString('en-GB',{weekday:'long'}),month=dt.toLocaleDateString('en-GB',{month:'short'});
@@ -1022,7 +1026,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    makeTotal('scLubeTotal',finance.lube_sales);makeTotal('scCollections',finance.credit_collections);
    makeTotal('scOfficeTotal',finance.adjustment_sums.office_given);makeTotal('scCashHandover',finance.cash_handovers||0);
    const list=$('scTenderInputs');list.replaceChildren();state.tenderDetails=paymentDetailsMap(saved.tender_details);d.methods.forEach((m)=>{const div=mk('div','sc-payment');const img=mk('img','sc-pic');img.src=pic(['CASH'].includes(m.code)?'cash':['UPI','CARD'].includes(m.code)?'wallet':'receipt');img.alt='';div.append(img,mk('label','fw-semibold',m.name));
-     const input=mk('input','form-control form-control-sm');input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min='0';input.step='0.01';input.dataset.tenderId=m.id;input.placeholder='0';input.value=blank0(saved.tenders?.[m.id]);input.readOnly=String(m.code).toUpperCase()==='CASH';input.disabled=shift.status!==1||!state.allowed.includes(3);input.addEventListener('input',recalc);div.append(input);list.append(div);});
+     const input=mk('input','form-control form-control-sm');input.type='text';input.inputMode='decimal';input.setAttribute('data-validation','number');input.min='0';input.step='0.01';input.dataset.tenderId=m.id;input.placeholder='0';input.value=blank0(withCredit(m.id,saved.tenders?.[m.id]));input.readOnly=String(m.code).toUpperCase()==='CASH';input.disabled=shift.status!==1||!state.allowed.includes(3);input.addEventListener('input',recalc);div.append(input);list.append(div);});
    $('scNotes').value=saved.notes||'';$('scNotes').disabled=shift.status!==1||!state.allowed.includes(3);
    option($('scAdjustMethod'),d.methods.map(x=>[x.name,x.id]));
    renderSourceHistory();
@@ -1031,7 +1035,7 @@ for(const x of a.lines){const g=state.data.guns.find(g=>g.assignment_id===x.assi
    if(d.closed){$('scMeterNote').textContent='Full duty totals (not daily sales). Closed: '+(shift.ended_at||d.closed.closed_at)+' · Final difference: '+money(d.closed.difference_amount);}
    renderAdjustmentHistory();refreshModalContext();recalc();ic();setBusy(false);
  }
- async function load(preserveInputs=false,correctedMethod=null){const prior=preserveInputs&&state.data?payload():null;document.querySelector('.shift-close-page').classList.add('sc-date-unavailable');if(!ref){notice('Invalid cashier shift link. Open a cashier from Cashiers On Duty.');return;}setBusy(true);try{const requestedDate=AppRuntime.workingDate();const r=await App.api('api/cashier-shift-closing.php?operation=detail&shift_ref='+encodeURIComponent(ref)+'&working_date='+encodeURIComponent(requestedDate),{headers:{'Cache-Control':'no-cache'}});const detail=r.data,shift=detail?.shift;const actualStart=String(shift?.started_at||'').slice(0,10);if(!shift||!actualStart||!shift.date||detail.working_date!==requestedDate||AppRuntime.workingDate()!==requestedDate||requestedDate<shift.date||requestedDate<actualStart){throw new Error('No applicable duty for the selected Working Date. Open Cashiers On Duty again.');}state.data=detail;state.allowed=(r.data.allowed_actions||[]).map(Number);notice('');fill();document.querySelector('.shift-close-page').classList.remove('sc-date-unavailable');if(prior&&state.data.shift.status===1){for(const g of state.data.guns){const val=prior.readings[g.assignment_id];if(val){$('scClosing'+g.assignment_id).value=val.closing;$('scTest'+g.assignment_id).value=val.testing;state.testingAllocations[g.assignment_id]=val.testing_allocations||{};}}document.querySelectorAll('[data-tender-id]').forEach(x=>{if(Number(x.dataset.tenderId)!==correctedMethod&&prior.tenders[x.dataset.tenderId]!==undefined){const m=state.data.methods.find(m=>String(m.id)===x.dataset.tenderId);if(String(m?.code).toUpperCase()!=='CASH')x.value=prior.tenders[x.dataset.tenderId];}});$('scNotes').value=prior.notes;state.tenderDetails=paymentDetailsMap(prior.tender_details);if(correctedMethod!==null){state.tenderDetails[String(correctedMethod)]=detail.saved.tender_details?.[correctedMethod]||[];}recalc();}}catch(e){state.data=null;state.allowed=[];document.querySelector('.shift-close-page').classList.add('sc-date-unavailable');notice(e.message||'Could not load shift.');}finally{setBusy(false);}}
+ async function load(preserveInputs=false,correctedMethod=null){const prior=preserveInputs&&state.data?payload():null;document.querySelector('.shift-close-page').classList.add('sc-date-unavailable');if(!ref){notice('Invalid cashier shift link. Open a cashier from Cashiers On Duty.');return;}setBusy(true);try{const requestedDate=AppRuntime.workingDate();const r=await App.api('api/cashier-shift-closing.php?operation=detail&shift_ref='+encodeURIComponent(ref)+'&working_date='+encodeURIComponent(requestedDate),{headers:{'Cache-Control':'no-cache'}});const detail=r.data,shift=detail?.shift;const actualStart=String(shift?.started_at||'').slice(0,10);if(!shift||!actualStart||!shift.date||detail.working_date!==requestedDate||AppRuntime.workingDate()!==requestedDate||requestedDate<shift.date||requestedDate<actualStart){throw new Error('No applicable duty for the selected Working Date. Open Cashiers On Duty again.');}state.data=detail;state.allowed=(r.data.allowed_actions||[]).map(Number);notice('');fill();document.querySelector('.shift-close-page').classList.remove('sc-date-unavailable');if(prior&&state.data.shift.status===1){for(const g of state.data.guns){const val=prior.readings[g.assignment_id];if(val){$('scClosing'+g.assignment_id).value=val.closing;$('scTest'+g.assignment_id).value=val.testing;state.testingAllocations[g.assignment_id]=val.testing_allocations||{};}}document.querySelectorAll('[data-tender-id]').forEach(x=>{if(Number(x.dataset.tenderId)!==correctedMethod&&prior.tenders[x.dataset.tenderId]!==undefined){const m=state.data.methods.find(m=>String(m.id)===x.dataset.tenderId);if(String(m?.code).toUpperCase()!=='CASH')x.value=withCredit(x.dataset.tenderId,prior.tenders[x.dataset.tenderId]);}});$('scNotes').value=prior.notes;state.tenderDetails=paymentDetailsMap(prior.tender_details);if(correctedMethod!==null){state.tenderDetails[String(correctedMethod)]=detail.saved.tender_details?.[correctedMethod]||[];}recalc();}}catch(e){state.data=null;state.allowed=[];document.querySelector('.shift-close-page').classList.add('sc-date-unavailable');notice(e.message||'Could not load shift.');}finally{setBusy(false);}}
  function validClosingWorkingDate(){
    const date=AppRuntime.workingDate(),shift=state.data?.shift;
    if(!shift||!AppRuntime.validWorkingDate(date)||date>shift.today){notice('Select a valid Working Date in the header.');return false;}
