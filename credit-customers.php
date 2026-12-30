@@ -356,5 +356,6 @@ $headScripts = [
 <?php require __DIR__ . '/include/footer.php'; ?>
 </main>
 </div>
+<script>/* Collect Payment now always opens the Credit Payments page, so Cash, Card, Cheque and Wallet are recorded the same way everywhere. */document.getElementById('ccOpenPay')?.addEventListener('click',function(e){e.preventDefault();e.stopImmediatePropagation();location.href='credit-payments.php';},true);</script>
 </body>
 </html>

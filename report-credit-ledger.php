@@ -364,4 +364,4 @@ $invoicePage=is_file(__DIR__.'/credit-invoices.php');
 </script>
 </section>
 <?php require __DIR__.'/include/footer.php'; ?>
-</main></div></body></html>
+</main></div><script>/* Collect Payment now always opens the Credit Payments page, so Cash, Card, Cheque and Wallet are recorded the same way everywhere. */document.getElementById('clCollectPayment')?.addEventListener('click',function(e){e.preventDefault();e.stopImmediatePropagation();location.href='credit-payments.php'+location.search;},true);</script></body></html>
