@@ -357,6 +357,7 @@ $pageTitle='Daily Summary Report';
 <script src="assets/js/app.js"></script>
 <script src="assets/js/theme.js"></script>
 <script src="assets/js/layout.js"></script>
+<script src="assets/js/duty-print.js"></script>
 <script src="assets/js/datatable.js?v=20261229g"></script>
 
 <div class="dsr-top card mb-3">
@@ -727,9 +728,20 @@ $pageTitle='Daily Summary Report';
       '<table><thead><tr>'+cols.map(c=>'<th>'+safe(c)+'</th>').join('')+'</tr></thead><tbody>'+tbody+'</tbody></table>'+totals+'</body></html>';
  }
  function printDuty(detailed){
+   const d=state.selectedDuty;
+   // Summary uses the same one-page sheet as the Cashier Duty History page. Users without History access, or duties
+   // that are not finalized, fall back to the fuel-only sheet below.
+   if(!detailed&&d&&d.shift_ref&&window.DutyPrint){
+     const w=window.open('about:blank','_blank');
+     if(!w){showError('Allow pop-ups to print the duty report.');return;}
+     w.document.write('<p style="font:16px Arial;padding:20px">Preparing duty summary…</p>');w.document.close();
+     App.api('api/cashier-duty-history.php?operation=details&shift_ref='+encodeURIComponent(d.shift_ref))
+       .then(res=>{const x=res.data||{};if(!x.finalized)throw new Error('not finalized');return window.DutyPrint.show(w,x,false);})
+       .catch(()=>{try{w.document.open();w.document.write(buildDutyPrint(false));w.document.close();w.focus();w.print();}catch(e){w.close();showError(e.message||'Duty details are unavailable.');}});
+     return;
+   }
    let markup;
    try{markup=buildDutyPrint(detailed);}catch(e){showError(e.message||'Duty details are unavailable.');return;}
-   // Direct click creates the print window, so browser popup blockers usually allow it.
    const w=window.open('about:blank','_blank');
    if(!w){showError('Allow pop-ups to print the duty report.');return;}
    w.document.open();w.document.write(markup);w.document.close();w.focus();w.print();
